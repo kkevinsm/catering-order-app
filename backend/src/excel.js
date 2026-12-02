@@ -7,8 +7,7 @@ function formatItems(items) {
 }
 
 export async function buildOrdersWorkbook() {
-  const orders = getAllOrders();
-  const summary = getSummary();
+  const [orders, summary] = await Promise.all([getAllOrders(), getSummary()]);
 
   const wb = new ExcelJS.Workbook();
   wb.creator = 'MBG Ordering System';

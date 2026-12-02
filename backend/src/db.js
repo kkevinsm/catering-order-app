@@ -1,50 +1,33 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { createClient } from '@supabase/supabase-js';
 import { hashPin } from './auth.js';
 import { getQuotaAlacartes } from './pricing.js';
 
-const defaultDbPath = process.env.VERCEL ? '/tmp/mbg.sqlite' : './data/mbg.sqlite';
-const dbPath = path.resolve(process.cwd(), process.env.DB_PATH || defaultDbPath);
-fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+let supabaseClient = null;
+let seededPromise = null;
 
-export const db = new DatabaseSync(dbPath);
-db.exec('PRAGMA journal_mode = WAL;');
-db.exec('PRAGMA busy_timeout = 5000;');
+function getSupabase() {
+  if (supabaseClient) return supabaseClient;
 
-db.exec(`
-  CREATE TABLE IF NOT EXISTS config (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    is_open INTEGER NOT NULL DEFAULT 0,
-    global_quota INTEGER NOT NULL DEFAULT 60,
-    main_menus TEXT NOT NULL,
-    alacarte_menus TEXT NOT NULL,
-    side_menus TEXT NOT NULL,
-    custom_options TEXT NOT NULL,
-    order_date_label TEXT NOT NULL DEFAULT '',
-    qr_url TEXT NOT NULL DEFAULT '',
-    pin_hash TEXT NOT NULL,
-    pin_salt TEXT NOT NULL,
-    pin_version INTEGER NOT NULL DEFAULT 1,
-    updated_at TEXT NOT NULL
-  );
+  const url = process.env.SUPABASE_URL?.trim();
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
 
-  CREATE TABLE IF NOT EXISTS orders (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    timestamp TEXT NOT NULL,
-    name TEXT NOT NULL,
-    floor TEXT NOT NULL DEFAULT '',
-    phone TEXT NOT NULL DEFAULT '',
-    main_menus TEXT NOT NULL,
-    alacarte_menus TEXT NOT NULL,
-    side_menus TEXT NOT NULL,
-    custom_items TEXT NOT NULL,
-    custom_note TEXT NOT NULL DEFAULT '',
-    payment_method TEXT NOT NULL DEFAULT 'cash',
-    quota_used INTEGER NOT NULL DEFAULT 0,
-    total_price INTEGER NOT NULL DEFAULT 0
-  );
-`);
+  if (!url || !serviceRoleKey) {
+    const err = new Error(
+      'Konfigurasi Supabase belum lengkap. Pastikan SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY sudah diisi di .env / environment variables.'
+    );
+    err.status = 500;
+    throw err;
+  }
+
+  supabaseClient = createClient(url, serviceRoleKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
+
+  return supabaseClient;
+}
 
 function defaultDateLabel() {
   const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
@@ -54,8 +37,30 @@ function defaultDateLabel() {
   return `${days[t.getDay()]}, ${t.getDate()} ${months[t.getMonth()]} ${t.getFullYear()}`;
 }
 
-const existingConfig = db.prepare('SELECT id FROM config WHERE id = 1').get();
-if (!existingConfig) {
+function parseJsonArray(val) {
+  if (Array.isArray(val)) return val;
+  if (typeof val === 'string') {
+    try {
+      const parsed = JSON.parse(val);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function mapRpcError(error, fallbackMessage) {
+  const err = new Error(error?.message || fallbackMessage);
+  if (error?.code === 'P0001') err.status = 400;
+  else if (error?.code === 'P0002') err.status = 404;
+  else if (error?.code === 'P0003') err.status = 409;
+  else err.status = 500;
+  return err;
+}
+
+async function seedDefaultConfig() {
+  const supabase = getSupabase();
   const initialPin = /^\d{6}$/.test(process.env.ADMIN_PIN || '') ? process.env.ADMIN_PIN : '123456';
   const { hash, salt } = hashPin(initialPin);
   const now = new Date().toISOString();
@@ -68,48 +73,65 @@ if (!existingConfig) {
   const defaultSide = ['Tempe Tepung 2pcs (3k)', 'Tempe Tepung 4pcs (5k)', 'Bihun Goreng (3k)', 'Terong Balado (3k)'];
   const defaultCustom = ['Nasi Setengah', 'Tanpa Nasi (-4k)', 'Dada', 'Paha'];
 
-  db.prepare(`
-    INSERT INTO config (
-      id, is_open, global_quota, main_menus, alacarte_menus, side_menus,
-      custom_options, order_date_label, qr_url, pin_hash, pin_salt, pin_version, updated_at
-    ) VALUES (1, 1, 60, ?, ?, ?, ?, ?, '', ?, ?, 1, ?)
-  `).run(
-    JSON.stringify(defaultMain),
-    JSON.stringify(defaultAlacarte),
-    JSON.stringify(defaultSide),
-    JSON.stringify(defaultCustom),
-    defaultDateLabel(),
-    hash,
-    salt,
-    now
+  const { error } = await supabase.from('config').upsert(
+    {
+      id: 1,
+      is_open: true,
+      global_quota: 60,
+      main_menus: defaultMain,
+      alacarte_menus: defaultAlacarte,
+      side_menus: defaultSide,
+      custom_options: defaultCustom,
+      order_date_label: defaultDateLabel(),
+      qr_url: '',
+      pin_hash: hash,
+      pin_salt: salt,
+      pin_version: 1,
+      updated_at: now,
+    },
+    { onConflict: 'id', ignoreDuplicates: true }
   );
-}
 
-export function withTransaction(fn) {
-  db.exec('BEGIN IMMEDIATE;');
-  try {
-    const result = fn();
-    db.exec('COMMIT;');
-    return result;
-  } catch (err) {
-    try {
-      db.exec('ROLLBACK;');
-    } catch {
-      // ignore rollback errors
-    }
-    throw err;
+  if (error) {
+    throw new Error(`Gagal inisialisasi config default di Supabase: ${error.message}`);
   }
 }
 
-export function getRawConfig() {
-  const row = db.prepare('SELECT * FROM config WHERE id = 1').get();
-  const main_menus = JSON.parse(row.main_menus);
-  const alacarte_menus = JSON.parse(row.alacarte_menus);
-  const side_menus = JSON.parse(row.side_menus);
-  const custom_options = JSON.parse(row.custom_options);
+export async function ensureConfigSeeded() {
+  if (!seededPromise) {
+    seededPromise = (async () => {
+      const supabase = getSupabase();
+      const { data, error } = await supabase.from('config').select('id').eq('id', 1).maybeSingle();
+      if (error) {
+        throw new Error(`Gagal membaca tabel config di Supabase: ${error.message}`);
+      }
+      if (!data) {
+        await seedDefaultConfig();
+      }
+    })().catch((err) => {
+      seededPromise = null;
+      throw err;
+    });
+  }
+  return seededPromise;
+}
+
+export async function getRawConfig() {
+  await ensureConfigSeeded();
+  const supabase = getSupabase();
+  const { data: row, error } = await supabase.from('config').select('*').eq('id', 1).single();
+  if (error || !row) {
+    throw new Error(`Gagal mengambil konfigurasi: ${error?.message || 'Data tidak ditemukan'}`);
+  }
+
+  const main_menus = parseJsonArray(row.main_menus);
+  const alacarte_menus = parseJsonArray(row.alacarte_menus);
+  const side_menus = parseJsonArray(row.side_menus);
+  const custom_options = parseJsonArray(row.custom_options);
+
   return {
     is_open: Boolean(row.is_open),
-    global_quota: row.global_quota,
+    global_quota: Number(row.global_quota) || 0,
     main_menus,
     alacarte_menus,
     quota_alacartes: getQuotaAlacartes(alacarte_menus),
@@ -119,14 +141,22 @@ export function getRawConfig() {
     qr_url: row.qr_url || '',
     pin_hash: row.pin_hash,
     pin_salt: row.pin_salt,
-    pin_version: row.pin_version,
+    pin_version: Number(row.pin_version) || 1,
   };
 }
 
-export function getPublicConfig() {
-  const cfg = getRawConfig();
-  const usedRow = db.prepare('SELECT COALESCE(SUM(quota_used), 0) AS used FROM orders').get();
-  const used = usedRow ? usedRow.used : 0;
+export async function getPublicConfig() {
+  const supabase = getSupabase();
+  const [cfg, quotaRes] = await Promise.all([
+    getRawConfig(),
+    supabase.from('orders').select('quota_used'),
+  ]);
+
+  if (quotaRes.error) {
+    throw new Error(`Gagal menghitung kuota terpakai: ${quotaRes.error.message}`);
+  }
+
+  const used = (quotaRes.data || []).reduce((sum, r) => sum + (Number(r.quota_used) || 0), 0);
   const remaining = Math.max(0, cfg.global_quota - used);
 
   // Explicitly omit pin_hash, pin_salt, pin_version
@@ -147,30 +177,142 @@ export function getPublicConfig() {
 
 export function parseOrderRow(row) {
   return {
-    id: row.id,
+    id: Number(row.id),
     timestamp: row.timestamp,
     name: row.name,
-    floor: row.floor,
-    phone: row.phone,
-    main_menus: JSON.parse(row.main_menus),
-    alacarte_menus: JSON.parse(row.alacarte_menus),
-    side_menus: JSON.parse(row.side_menus),
-    custom_items: JSON.parse(row.custom_items),
-    custom_note: row.custom_note,
-    payment_method: row.payment_method,
-    quota_used: row.quota_used,
-    total_price: row.total_price,
+    floor: row.floor || '',
+    phone: row.phone || '',
+    main_menus: parseJsonArray(row.main_menus),
+    alacarte_menus: parseJsonArray(row.alacarte_menus),
+    side_menus: parseJsonArray(row.side_menus),
+    custom_items: parseJsonArray(row.custom_items),
+    custom_note: row.custom_note || '',
+    payment_method: row.payment_method || 'cash',
+    quota_used: Number(row.quota_used) || 0,
+    total_price: Number(row.total_price) || 0,
   };
 }
 
-export function getAllOrders() {
-  const rows = db.prepare('SELECT * FROM orders ORDER BY id DESC').all();
-  return rows.map(parseOrderRow);
+export async function getAllOrders() {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.from('orders').select('*').order('id', { ascending: false });
+  if (error) {
+    throw new Error(`Gagal mengambil daftar pesanan: ${error.message}`);
+  }
+  return (data || []).map(parseOrderRow);
 }
 
-export function getSummary() {
-  const cfg = getPublicConfig();
-  const orders = getAllOrders();
+export async function createOrderAtomic({
+  name,
+  floor,
+  phone,
+  main_menus,
+  alacarte_menus,
+  side_menus,
+  custom_items,
+  custom_note,
+  payment_method,
+  quota_used,
+  total_price,
+}) {
+  await ensureConfigSeeded();
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('create_order_atomic', {
+    p_name: name,
+    p_floor: floor,
+    p_phone: phone,
+    p_main_menus: main_menus,
+    p_alacarte_menus: alacarte_menus,
+    p_side_menus: side_menus,
+    p_custom_items: custom_items,
+    p_custom_note: custom_note,
+    p_payment_method: payment_method,
+    p_quota_used: quota_used,
+    p_total_price: total_price,
+  });
+
+  if (error) {
+    throw mapRpcError(error, 'Gagal memproses pesanan');
+  }
+
+  return parseOrderRow(data);
+}
+
+export async function updateOrderAtomic(
+  id,
+  {
+    name,
+    floor,
+    phone,
+    main_menus,
+    alacarte_menus,
+    side_menus,
+    custom_items,
+    custom_note,
+    payment_method,
+    quota_used,
+    total_price,
+  }
+) {
+  await ensureConfigSeeded();
+  const supabase = getSupabase();
+  const { data, error } = await supabase.rpc('update_order_atomic', {
+    p_id: id,
+    p_name: name,
+    p_floor: floor,
+    p_phone: phone,
+    p_main_menus: main_menus,
+    p_alacarte_menus: alacarte_menus,
+    p_side_menus: side_menus,
+    p_custom_items: custom_items,
+    p_custom_note: custom_note,
+    p_payment_method: payment_method,
+    p_quota_used: quota_used,
+    p_total_price: total_price,
+  });
+
+  if (error) {
+    throw mapRpcError(error, 'Gagal memperbarui pesanan');
+  }
+
+  return parseOrderRow(data);
+}
+
+export async function deleteOrderById(id) {
+  const supabase = getSupabase();
+  const { data, error } = await supabase.from('orders').delete().eq('id', id).select('id');
+  if (error) {
+    throw new Error(`Gagal menghapus pesanan: ${error.message}`);
+  }
+  return Array.isArray(data) && data.length > 0;
+}
+
+export async function deleteAllOrders() {
+  const supabase = getSupabase();
+  const { error } = await supabase.from('orders').delete().gt('id', 0);
+  if (error) {
+    throw new Error(`Gagal menghapus semua pesanan: ${error.message}`);
+  }
+}
+
+export async function updateConfig(fields) {
+  await ensureConfigSeeded();
+  const supabase = getSupabase();
+  const { error } = await supabase
+    .from('config')
+    .update({
+      ...fields,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', 1);
+
+  if (error) {
+    throw new Error(`Gagal menyimpan konfigurasi: ${error.message}`);
+  }
+}
+
+export async function getSummary() {
+  const [cfg, orders] = await Promise.all([getPublicConfig(), getAllOrders()]);
   const quotaSet = new Set(cfg.quota_alacartes);
 
   let package_total = 0;

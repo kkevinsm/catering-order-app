@@ -2,7 +2,7 @@ import { getPublicConfig } from './db.js';
 
 const clients = new Set();
 
-export function addSseClient(req, res) {
+export async function addSseClient(req, res) {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
@@ -13,8 +13,12 @@ export function addSseClient(req, res) {
   clients.add(client);
 
   // Send initial state snapshot immediately
-  const initial = JSON.stringify(getPublicConfig());
-  res.write(`event: state\ndata: ${initial}\n\n`);
+  try {
+    const initial = JSON.stringify(await getPublicConfig());
+    res.write(`event: state\ndata: ${initial}\n\n`);
+  } catch {
+    // Ignore initial snapshot error if DB is not yet configured
+  }
 
   const heartbeat = setInterval(() => {
     try {
@@ -31,14 +35,18 @@ export function addSseClient(req, res) {
   });
 }
 
-export function broadcastState() {
+export async function broadcastState() {
   if (!clients.size) return;
-  const payload = `event: state\ndata: ${JSON.stringify(getPublicConfig())}\n\n`;
-  for (const client of clients) {
-    try {
-      client.res.write(payload);
-    } catch {
-      clients.delete(client);
+  try {
+    const payload = `event: state\ndata: ${JSON.stringify(await getPublicConfig())}\n\n`;
+    for (const client of clients) {
+      try {
+        client.res.write(payload);
+      } catch {
+        clients.delete(client);
+      }
     }
+  } catch {
+    // Ignore broadcast error
   }
 }
