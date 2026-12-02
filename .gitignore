@@ -1,0 +1,10 @@
+node_modules/
+.env
+.vercel/
+backend/data/*.sqlite
+backend/data/*.sqlite-wal
+backend/data/*.sqlite-shm
+.DS_Store
+.vercel
+.env*
+!.env.example

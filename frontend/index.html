@@ -1,0 +1,1146 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#faf8ff" />
+  <title>MBG Ordering System — Makanan Beraneka Gizi</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap"
+    rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap"
+    rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            surface: '#faf8ff', 'surface-container-lowest': '#ffffff', 'surface-container-low': '#f2f3ff',
+            'surface-container': '#eaedff', 'surface-container-high': '#e2e7ff', 'surface-container-highest': '#dae2fd',
+            'on-surface': '#131b2e', 'on-surface-variant': '#3c4a42', outline: '#6c7a71', 'outline-variant': '#bbcabf',
+            primary: '#006c49', 'on-primary': '#ffffff', 'primary-container': '#10b981', 'on-primary-container': '#00422b',
+            secondary: '#0058be', tertiary: '#b91a24', 'tertiary-container': '#ff7a73',
+            error: '#ba1a1a', 'error-container': '#ffdad6', 'on-error-container': '#93000a',
+          },
+          fontFamily: { head: ['"Plus Jakarta Sans"', 'sans-serif'], body: ['Inter', 'sans-serif'] },
+          boxShadow: {
+            card: '0 4px 16px -2px rgba(15,23,42,0.05)',
+            lift: '0 10px 24px -4px rgba(16,185,129,0.10), 0 4px 12px -2px rgba(15,23,42,0.05)',
+            glow: '0 8px 20px -4px rgba(16,185,129,0.45)',
+          },
+        },
+      },
+    };
+  </script>
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+
+<body class="font-body text-on-surface min-h-screen ambient" x-data="app()">
+
+  <!-- ===================== HEADER ===================== -->
+  <header class="fixed top-0 inset-x-0 z-40 bg-surface/85 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] pt-safe">
+    <div class="h-16 mx-auto px-4 flex items-center justify-between gap-2 transition-all"
+      :class="view === 'admin' && authed ? 'max-w-[1400px]' : 'max-w-5xl'">
+      <a href="#" @click.prevent="go('order')" class="flex items-center gap-2.5 min-w-0">
+        <img src="./assets/logo.svg" alt="Logo MBG"
+          class="w-10 h-10 rounded-xl bg-white object-contain p-0.5 shadow-sm border border-slate-200/80 flex-shrink-0" />
+        <div class="flex flex-col min-w-0">
+          <span class="font-head font-bold text-[16px] sm:text-[18px] leading-tight truncate">MBG Ordering System</span>
+          <span class="text-[11px] text-on-surface-variant font-medium truncate"
+            x-text="view === 'admin' ? 'Admin Kelola' : 'Makanan Beraneka Gizi'"></span>
+        </div>
+      </a>
+      <div class="flex items-center gap-2 flex-shrink-0">
+        <div x-cloak x-show="!loading"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider"
+          :class="config.is_open ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'">
+          <span class="relative flex h-2 w-2">
+            <span x-show="config.is_open"
+              class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-container opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2 w-2"
+              :class="config.is_open ? 'bg-primary-container' : 'bg-red-500'"></span>
+          </span>
+          <span x-text="config.is_open ? 'Buka' : 'Tutup'"></span>
+        </div>
+        <button x-cloak x-show="view === 'admin' && authed" @click="logout()" title="Keluar"
+          class="w-10 h-10 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low transition">
+          <span class="material-symbols-outlined text-[22px]">logout</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===================== TOAST ===================== -->
+  <div class="fixed top-20 inset-x-0 z-50 px-4 pointer-events-none">
+    <div x-cloak x-show="toast.show" x-transition:enter="transition ease-out duration-300"
+      x-transition:enter-start="opacity-0 -translate-y-3" x-transition:enter-end="opacity-100 translate-y-0"
+      x-transition:leave="transition ease-in duration-200" x-transition:leave-start="opacity-100"
+      x-transition:leave-end="opacity-0 -translate-y-3"
+      class="max-w-md mx-auto pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-2xl shadow-xl"
+      :class="toast.type === 'error' ? 'bg-tertiary text-white' : 'bg-primary text-white'">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center flex-shrink-0">
+          <span class="material-symbols-outlined text-[18px]"
+            x-text="toast.type === 'error' ? 'error' : 'check_circle'"></span>
+        </div>
+        <p class="font-semibold text-sm leading-snug" x-text="toast.msg"></p>
+      </div>
+      <button @click="toast.show = false" class="p-1 rounded-full hover:bg-white/20 flex-shrink-0" aria-label="Tutup">
+        <span class="material-symbols-outlined text-[18px]">close</span>
+      </button>
+    </div>
+  </div>
+
+  <main class="pt-20 pb-28 px-4">
+
+    <!-- Loading skeleton -->
+    <div x-show="loading" class="max-w-lg mx-auto space-y-4 animate-pulse">
+      <div class="h-8 w-2/3 bg-surface-container rounded-xl"></div>
+      <div class="h-96 bg-surface-container-low rounded-3xl"></div>
+    </div>
+
+    <!-- ===================== CUSTOMER VIEW ===================== -->
+    <section x-cloak x-show="!loading && view === 'order'" class="max-w-lg mx-auto space-y-5">
+      <div class="flex items-end justify-between gap-2">
+        <div class="space-y-0.5 min-w-0">
+          <h1 class="font-head font-semibold text-[20px] sm:text-[23px] tracking-tight leading-snug"
+            x-text="'Input Pesanan - ' + orderDateLabel()"></h1>
+          <p class="text-sm text-on-surface-variant" x-show="config.is_open">
+            Sisa kuota lauk/paket:
+            <span class="font-bold" :class="config.remaining > 0 ? 'text-primary' : 'text-error'"
+              x-text="config.remaining + ' porsi'"></span>
+          </p>
+        </div>
+        <span x-show="hasAnyMainOrAlacarte"
+          class="px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 text-xs font-bold whitespace-nowrap flex-shrink-0"
+          x-text="estimatedTotal > 0 ? formatIDR(estimatedTotal) : (totalSelectedCount + ' item')"></span>
+      </div>
+
+      <div x-show="!config.is_open"
+        class="flex items-start gap-3 p-4 rounded-2xl bg-red-50 text-red-800 border border-red-200">
+        <span class="material-symbols-outlined">storefront</span>
+        <div>
+          <p class="font-semibold">Warung sedang tutup</p>
+          <p class="text-sm opacity-85">Silahkan kembali lagi nanti.</p>
+        </div>
+      </div>
+
+      <div x-show="config.is_open && config.remaining <= 0"
+        class="flex items-start gap-3 p-4 rounded-2xl bg-red-50 text-red-800 border border-red-200">
+        <span class="material-symbols-outlined">production_quantity_limits</span>
+        <div>
+          <p class="font-head font-bold text-base">MBG Sold Out.</p>
+          <p class="text-sm opacity-90 mt-0.5">Silahkan chat admin untuk order manual jika masih ada.</p>
+        </div>
+      </div>
+
+      <form @submit.prevent="submitOrder()" class="glass rounded-3xl shadow-card p-5 space-y-6"
+        :class="(!config.is_open || config.remaining <= 0) && 'opacity-55 pointer-events-none select-none'">
+        <!-- 1. Identitas Pemesan -->
+        <div class="space-y-3.5">
+          <div class="space-y-1.5">
+            <label for="name" class="block text-sm font-semibold">Nama Pemesan</label>
+            <div class="relative">
+              <span
+                class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-[21px] pointer-events-none">person</span>
+              <input id="name" type="text" x-model="form.name" @blur="form.name = toTitleCaseName(form.name)"
+                maxlength="60" autocomplete="name" autocapitalize="words" required placeholder="cth : Panji"
+                class="field pl-11 pr-4 py-3.5 font-medium capitalize" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div class="space-y-1.5">
+              <label for="floor" class="block text-sm font-semibold">Info Lantai</label>
+              <div class="relative">
+                <span
+                  class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px] pointer-events-none">apartment</span>
+                <input id="floor" type="text" x-model="form.floor" @blur="form.floor = formatFloorInput(form.floor)"
+                  maxlength="30" required placeholder="cth : Lt 10" class="field pl-11 pr-4 py-3.5 font-medium" />
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="phone" class="block text-sm font-semibold">Nomor HP</label>
+              <div class="relative">
+                <span
+                  class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px] pointer-events-none">call</span>
+                <input id="phone" type="tel" inputmode="tel" x-model="form.phone"
+                  @input="form.phone = form.phone.replace(/[^0-9+]/g, '')" maxlength="18" autocomplete="tel" required
+                  placeholder="cth : 081234567890" class="field pl-11 pr-4 py-3.5 font-medium" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Menu Paket -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-semibold flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[18px] text-primary">inventory_2</span>
+              Menu Paket
+            </span>
+            <span class="text-xs text-primary font-semibold">Komplit • Hemat</span>
+          </div>
+          <div class="space-y-2.5">
+            <template x-for="m in config.main_menus" :key="'main-' + m">
+              <div class="p-3.5 rounded-2xl border transition-all"
+                :class="getMainQty(m) > 0 ? 'bg-emerald-50/75 border-primary-container shadow-lift' : 'bg-surface-container-lowest border-slate-200/80 hover:bg-surface-container-low/50'">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="flex-1 min-w-0 cursor-pointer" @click="incMain(m)">
+                    <div class="flex items-center flex-wrap gap-1.5">
+                      <span class="font-head font-semibold text-[15px] text-on-surface leading-snug"
+                        x-text="menuParts(m).title"></span>
+                      <span x-show="menuParts(m).priceLabel"
+                        class="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[11px] font-bold"
+                        x-text="menuParts(m).priceLabel"></span>
+                    </div>
+                    <p x-show="menuParts(m).desc" class="text-xs text-on-surface-variant mt-1 leading-relaxed"
+                      x-text="menuParts(m).desc"></p>
+                  </div>
+
+                  <div
+                    class="flex items-center gap-2 bg-white px-2 py-1.5 rounded-full shadow-sm border border-slate-100 flex-shrink-0">
+                    <button type="button" @click="decMain(m)" :disabled="getMainQty(m) <= 0" aria-label="Kurangi porsi"
+                      class="w-8 h-8 rounded-full flex items-center justify-center transition"
+                      :class="getMainQty(m) > 0 ? 'bg-surface-container text-on-surface hover:bg-surface-container-high' : 'bg-slate-100 text-slate-300 cursor-not-allowed'">
+                      <span class="material-symbols-outlined text-[16px]">remove</span>
+                    </button>
+                    <span class="font-head font-bold text-sm min-w-[20px] text-center"
+                      :class="getMainQty(m) > 0 ? 'text-primary' : 'text-slate-400'" x-text="getMainQty(m)"></span>
+                    <button type="button" @click="incMain(m)" :disabled="totalQuotaSelected >= config.remaining"
+                      aria-label="Tambah porsi"
+                      class="w-8 h-8 rounded-full flex items-center justify-center transition shadow-sm"
+                      :class="totalQuotaSelected >= config.remaining ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-primary text-white hover:opacity-90'">
+                      <span class="material-symbols-outlined text-[16px]">add</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- 3. Menu Ala Carte -->
+        <div class="space-y-2.5" x-show="config.alacarte_menus && config.alacarte_menus.length">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <span class="text-sm font-semibold flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[18px] text-secondary">dinner_dining</span>
+                Menu Ala Carte (Satuan)
+              </span>
+              <p class="text-[11px] text-on-surface-variant">Bisa pesan lauk saja tanpa paket, atau tambah lauk ekstra</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <template x-for="a in config.alacarte_menus" :key="'ala-' + a">
+              <div class="p-3 rounded-2xl border flex items-center justify-between gap-2 transition-all"
+                :class="getAlacarteQty(a) > 0 ? 'bg-blue-50/70 border-secondary/60 shadow-sm' : 'bg-surface-container-lowest border-slate-200/80 hover:bg-surface-container-low/50'">
+                <div class="min-w-0 flex-1 cursor-pointer" @click="incAlacarte(a)">
+                  <div class="flex items-center flex-wrap gap-1">
+                    <p class="text-sm font-semibold leading-snug text-on-surface" x-text="menuParts(a).title"></p>
+                    <span x-show="isQuotaAlacarte(a)"
+                      class="px-1.5 py-0.5 rounded bg-blue-100/80 text-secondary text-[9px] font-bold uppercase tracking-wide">Kuota Lauk</span>
+                  </div>
+                  <p x-show="menuParts(a).desc" class="text-[11px] text-on-surface-variant leading-tight mt-0.5"
+                    x-text="menuParts(a).desc"></p>
+                  <p x-show="menuParts(a).priceLabel" class="text-xs font-bold text-secondary mt-0.5"
+                    x-text="menuParts(a).priceLabel"></p>
+                </div>
+                <div
+                  class="flex items-center gap-1.5 bg-white px-1.5 py-1 rounded-full shadow-sm border border-slate-100 flex-shrink-0">
+                  <button type="button" @click="decAlacarte(a)" :disabled="getAlacarteQty(a) <= 0"
+                    class="w-7 h-7 rounded-full flex items-center justify-center transition"
+                    :class="getAlacarteQty(a) > 0 ? 'bg-surface-container text-on-surface' : 'bg-slate-100 text-slate-300 cursor-not-allowed'">
+                    <span class="material-symbols-outlined text-[15px]">remove</span>
+                  </button>
+                  <span class="font-head font-bold text-xs min-w-[18px] text-center"
+                    :class="getAlacarteQty(a) > 0 ? 'text-secondary' : 'text-slate-400'"
+                    x-text="getAlacarteQty(a)"></span>
+                  <button type="button" @click="incAlacarte(a)"
+                    :disabled="isQuotaAlacarte(a) && totalQuotaSelected >= config.remaining"
+                    class="w-7 h-7 rounded-full flex items-center justify-center transition"
+                    :class="(isQuotaAlacarte(a) && totalQuotaSelected >= config.remaining) ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-secondary text-white hover:opacity-90'">
+                    <span class="material-symbols-outlined text-[15px]">add</span>
+                  </button>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- 4. Add-ons -->
+        <div class="space-y-2.5" x-show="config.side_menus.length">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-semibold">Add-ons</span>
+            <span class="text-xs text-on-surface-variant">Opsional • Atur Qty</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <template x-for="s in config.side_menus" :key="'side-' + s">
+              <div class="p-3 rounded-2xl border flex items-center justify-between gap-2 transition-all"
+                :class="getSideQty(s) > 0 ? 'bg-emerald-50/75 border-primary-container shadow-sm' : 'bg-surface-container-lowest border-slate-200/80 hover:bg-surface-container-low/50'">
+                <div class="min-w-0 flex-1 cursor-pointer" @click="incSide(s)">
+                  <p class="text-sm font-semibold leading-snug text-on-surface" x-text="menuParts(s).title"></p>
+                  <p x-show="menuParts(s).desc" class="text-[11px] text-on-surface-variant leading-tight mt-0.5"
+                    x-text="menuParts(s).desc"></p>
+                  <p x-show="menuParts(s).priceLabel" class="text-xs font-bold text-primary mt-0.5"
+                    x-text="menuParts(s).signedLabel"></p>
+                </div>
+                <div
+                  class="flex items-center gap-1.5 bg-white px-1.5 py-1 rounded-full shadow-sm border border-slate-100 flex-shrink-0">
+                  <button type="button" @click="decSide(s)" :disabled="getSideQty(s) <= 0"
+                    class="w-7 h-7 rounded-full flex items-center justify-center transition"
+                    :class="getSideQty(s) > 0 ? 'bg-surface-container text-on-surface' : 'bg-slate-100 text-slate-300 cursor-not-allowed'">
+                    <span class="material-symbols-outlined text-[15px]">remove</span>
+                  </button>
+                  <span class="font-head font-bold text-xs min-w-[18px] text-center"
+                    :class="getSideQty(s) > 0 ? 'text-primary' : 'text-slate-400'" x-text="getSideQty(s)"></span>
+                  <button type="button" @click="incSide(s)"
+                    class="w-7 h-7 rounded-full bg-primary text-white flex items-center justify-center hover:opacity-90 transition">
+                    <span class="material-symbols-outlined text-[15px]">add</span>
+                  </button>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- 5. Catatan -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-semibold flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-[18px] text-primary">edit_note</span>
+              Catatan
+            </span>
+            <span class="text-xs text-on-surface-variant">Opsional</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2"
+            x-show="totalMainQty > 0 && config.custom_options && config.custom_options.length" x-transition>
+            <template x-for="co in config.custom_options" :key="'co-' + co">
+              <div class="p-2.5 rounded-2xl border flex items-center justify-between gap-2 transition-all"
+                :class="getCustomQty(co) > 0 ? 'bg-amber-50/90 border-amber-400 shadow-sm' : 'bg-surface-container-lowest border-slate-200/80 hover:bg-surface-container-low/50'">
+                <div class="min-w-0 flex-1 cursor-pointer" @click="tapCustom(co)">
+                  <p class="text-xs sm:text-sm font-semibold text-on-surface leading-snug" x-text="menuParts(co).title"></p>
+                  <p class="text-[11px] font-semibold mt-0.5"
+                    :class="menuParts(co).priceNum < 0 ? 'text-emerald-700' : (menuParts(co).priceNum > 0 ? 'text-amber-800' : 'text-on-surface-variant')"
+                    x-text="customPriceHint(co)"></p>
+                </div>
+
+                <template x-if="totalMainQty <= 1">
+                  <button type="button" @click="tapCustom(co)"
+                    class="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 transition"
+                    :class="getCustomQty(co) > 0 ? 'bg-amber-500 text-white' : 'bg-surface-container-low text-outline'">
+                    <span class="material-symbols-outlined text-[16px]"
+                      x-text="getCustomQty(co) > 0 ? 'check' : 'add'"></span>
+                  </button>
+                </template>
+                <template x-if="totalMainQty > 1">
+                  <div
+                    class="flex items-center gap-1 bg-white px-1.5 py-1 rounded-full shadow-sm border border-slate-100 flex-shrink-0">
+                    <button type="button" @click="decCustom(co)" :disabled="getCustomQty(co) <= 0"
+                      class="w-6 h-6 rounded-full flex items-center justify-center transition"
+                      :class="getCustomQty(co) > 0 ? 'bg-surface-container text-on-surface' : 'bg-slate-100 text-slate-300 cursor-not-allowed'">
+                      <span class="material-symbols-outlined text-[14px]">remove</span>
+                    </button>
+                    <span class="font-head font-bold text-xs min-w-[16px] text-center"
+                      :class="getCustomQty(co) > 0 ? 'text-amber-800' : 'text-slate-400'"
+                      x-text="getCustomQty(co)"></span>
+                    <button type="button" @click="incCustom(co)" :disabled="getCustomQty(co) >= totalMainQty"
+                      class="w-6 h-6 rounded-full flex items-center justify-center transition"
+                      :class="getCustomQty(co) >= totalMainQty ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-amber-500 text-white hover:opacity-90'">
+                      <span class="material-symbols-outlined text-[14px]">add</span>
+                    </button>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </div>
+
+          <div class="relative">
+            <span
+              class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px] pointer-events-none">edit_note</span>
+            <input type="text" x-model="form.custom_note" maxlength="200"
+              placeholder="Catatan tambahan: (cth: titip satpam)" class="field pl-10 pr-4 py-3" />
+          </div>
+        </div>
+
+        <!-- Ringkasan Pesanan -->
+        <div x-show="hasAnyMainOrAlacarte" class="p-3.5 rounded-2xl bg-surface-container-low/80 space-y-1.5 text-xs">
+          <div class="flex items-center justify-between font-semibold text-on-surface">
+            <span>Ringkasan Pesanan</span>
+            <span x-show="estimatedTotal > 0" class="text-sm font-head font-bold text-primary"
+              x-text="formatIDR(estimatedTotal)"></span>
+          </div>
+          <p class="text-on-surface-variant leading-relaxed" x-text="orderPreviewText()"></p>
+        </div>
+
+        <div x-show="totalQuotaSelected > config.remaining" x-transition
+          class="flex items-start gap-2.5 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs">
+          <span class="material-symbols-outlined text-[18px] flex-shrink-0">warning</span>
+          <div>
+            <p class="font-bold">Sisa kuota saat ini tinggal <span x-text="config.remaining"></span> porsi!</p>
+            <p class="mt-0.5">Pilihanmu (<span x-text="totalQuotaSelected"></span> porsi) melebihi sisa kuota. Silakan kurangi jumlah porsi terlebih dahulu.</p>
+          </div>
+        </div>
+
+        <button type="submit"
+          :disabled="submitting || !config.is_open || config.remaining <= 0 || !hasAnyMainOrAlacarte || totalQuotaSelected > config.remaining"
+          class="btn-primary w-full py-4 rounded-full font-head font-semibold text-[16px] shadow-lg flex items-center justify-center gap-2 group">
+          <span x-show="!submitting"
+            x-text="estimatedTotal > 0 ? 'Pesan Sekarang (' + formatIDR(estimatedTotal) + ')' : 'Pesan Sekarang'"></span>
+          <span x-show="submitting">Mengirim…</span>
+          <span x-show="!submitting"
+            class="material-symbols-outlined text-[20px] transition-transform group-hover:translate-x-1">arrow_forward</span>
+        </button>
+      </form>
+    </section>
+
+    <!-- ===================== ADMIN: LOGIN ===================== -->
+    <section x-cloak x-show="!loading && view === 'admin' && !authed" class="max-w-sm mx-auto">
+      <div class="bg-white rounded-[2rem] shadow-card border border-slate-100 p-6 sm:p-8 flex flex-col items-center text-center">
+        <div class="relative mb-4">
+          <div class="w-20 h-20 rounded-full bg-emerald-50 flex items-center justify-center">
+            <span class="material-symbols-outlined text-primary text-[36px]">shield_lock</span>
+          </div>
+          <div class="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-primary border-4 border-white flex items-center justify-center">
+            <span class="material-symbols-outlined icon-fill text-white text-[14px]">verified_user</span>
+          </div>
+        </div>
+        <h2 class="font-head font-bold text-[24px] tracking-tight">Admin MBG</h2>
+        <p class="text-sm text-on-surface-variant mt-1">Masukkan 6-digit PIN untuk mengakses dashboard.</p>
+
+        <div class="flex gap-2 sm:gap-2.5 my-6" :class="shake && 'animate-[shake_.4s]'">
+          <template x-for="i in 6" :key="i">
+            <div class="w-11 h-12 rounded-xl flex items-center justify-center transition-all"
+              :class="pinInput.length === i - 1 ? 'bg-emerald-50 ring-2 ring-primary-container/40' : 'bg-surface-container-low'">
+              <span x-show="pinInput.length >= i" class="w-3.5 h-3.5 rounded-full bg-primary"></span>
+              <span x-show="pinInput.length === i - 1" class="w-0.5 h-5 bg-primary animate-pulse"></span>
+            </div>
+          </template>
+        </div>
+
+        <p x-show="loginError" x-text="loginError" class="text-sm text-error font-medium -mt-2 mb-4"></p>
+
+        <div class="grid grid-cols-3 gap-2.5 w-full">
+          <template x-for="k in ['1','2','3','4','5','6','7','8','9','C','0','⌫']" :key="k">
+            <button type="button" @click="keypad(k)"
+              class="key h-14 rounded-2xl font-head text-xl font-semibold flex items-center justify-center shadow-sm">
+              <span x-show="k !== '⌫'" x-text="k" :class="k === 'C' && 'text-base text-on-surface-variant'"></span>
+              <span x-show="k === '⌫'" class="material-symbols-outlined">backspace</span>
+            </button>
+          </template>
+        </div>
+
+        <button type="button" @click="login()" :disabled="pinInput.length !== 6 || loggingIn"
+          class="btn-primary w-full mt-6 py-4 rounded-full font-head font-semibold text-[16px] shadow-lg flex items-center justify-center gap-2">
+          <span x-text="loggingIn ? 'Memeriksa…' : 'Masuk ke Dashboard'"></span>
+          <span class="material-symbols-outlined text-[20px]">arrow_forward</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ===================== ADMIN: DASHBOARD ===================== -->
+    <section x-cloak x-show="!loading && view === 'admin' && authed" class="max-w-[1400px] mx-auto space-y-6">
+      <div class="glass rounded-3xl shadow-card p-5 flex items-center justify-between gap-3">
+        <div>
+          <h2 class="font-head font-semibold text-[22px]">Halo, Admin 👋</h2>
+          <p class="text-sm text-on-surface-variant flex items-center gap-1.5 mt-0.5">
+            <span class="material-symbols-outlined text-[16px]">calendar_today</span>
+            <span x-text="todayLabel()"></span>
+          </p>
+        </div>
+        <button @click="refreshAdmin(true)" title="Muat ulang"
+          class="w-11 h-11 rounded-full bg-surface-container-low flex items-center justify-center text-primary hover:bg-surface-container transition">
+          <span class="material-symbols-outlined" :class="refreshing && 'animate-spin'">refresh</span>
+        </button>
+      </div>
+
+      <div class="grid md:grid-cols-2 gap-6 items-start">
+        <!-- Kontrol Operasional -->
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="font-head font-semibold text-[19px] flex items-center gap-2">
+              <span class="material-symbols-outlined text-primary">toggle_on</span> Kontrol Operasional
+            </h3>
+            <span class="text-[10px] font-bold tracking-wider px-2 py-1 rounded-full bg-emerald-50 text-emerald-800">REAL-TIME</span>
+          </div>
+
+          <div class="glass rounded-3xl shadow-card p-5 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <span class="w-3 h-3 rounded-full ring-4"
+                :class="admin.is_open ? 'bg-primary-container ring-emerald-100' : 'bg-red-500 ring-red-100'"></span>
+              <div>
+                <p class="font-semibold" x-text="admin.is_open ? 'Status: Buka' : 'Status: Tutup'"></p>
+                <p class="text-xs text-on-surface-variant"
+                  x-text="admin.is_open ? 'Pelanggan bisa memesan' : 'Form pesanan dinonaktifkan'"></p>
+              </div>
+            </div>
+            <button type="button" role="switch" :aria-checked="admin.is_open" @click="toggleOpen()"
+              :disabled="togglingOpen" class="relative w-14 h-8 rounded-full transition-colors flex-shrink-0"
+              :class="admin.is_open ? 'bg-primary-container' : 'bg-slate-300'">
+              <span class="absolute top-1 left-1 w-6 h-6 rounded-full bg-white shadow transition-transform"
+                :class="admin.is_open && 'translate-x-6'"></span>
+            </button>
+          </div>
+
+          <div class="glass rounded-3xl shadow-card p-5 space-y-4">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2">
+                  <p class="font-semibold">Total Slot Lauk / Paket Hari Ini</p>
+                  <span x-show="quotaSyncStatus === 'saving'"
+                    class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">Menyimpan…</span>
+                  <span x-show="quotaSyncStatus === 'saved'" x-transition.opacity
+                    class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Tersimpan ✔</span>
+                </div>
+                <p class="text-xs text-on-surface-variant">Kuota global bersama • Otomatis tersimpan saat diubah</p>
+              </div>
+              <div class="flex items-center gap-1 bg-surface-container-low rounded-2xl p-1">
+                <button type="button" @click="adjustQuota(-1)"
+                  class="w-9 h-9 rounded-xl hover:bg-white flex items-center justify-center"><span
+                    class="material-symbols-outlined">remove</span></button>
+                <input type="number" min="0" x-model.number="admin.global_quota" @input="scheduleQuotaSave()"
+                  @change="saveQuotaNow()"
+                  class="w-16 bg-transparent text-center font-head font-bold text-xl focus:outline-none" />
+                <button type="button" @click="adjustQuota(1)"
+                  class="w-9 h-9 rounded-xl hover:bg-white text-primary flex items-center justify-center"><span
+                    class="material-symbols-outlined">add</span></button>
+              </div>
+            </div>
+            <div>
+              <div class="h-2.5 rounded-full bg-surface-container overflow-hidden">
+                <div class="h-full rounded-full transition-all duration-500"
+                  :class="quotaPct >= 90 ? 'bg-red-500' : 'bg-primary-container'" :style="`width:${quotaPct}%`"></div>
+              </div>
+              <div class="flex justify-between text-xs mt-2 font-semibold">
+                <span>
+                  <span x-text="summary.total"></span> / <span x-text="summary.quota"></span> terisi
+                  <span x-show="summary.lauk_alacarte > 0" class="text-[11px] font-normal text-on-surface-variant"
+                    x-text="'(' + (summary.package_total || 0) + ' paket + ' + summary.lauk_alacarte + ' lauk)'"></span>
+                </span>
+                <span class="text-on-surface-variant">Sisa <span x-text="summary.remaining"></span> porsi</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pengaturan Menu Harian -->
+        <div class="space-y-4">
+          <h3 class="font-head font-semibold text-[19px] flex items-center gap-2">
+            <span class="material-symbols-outlined text-primary">restaurant_menu</span> Pengaturan Menu Harian
+          </h3>
+
+          <div class="glass rounded-3xl shadow-card p-5 space-y-6">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <span class="text-sm font-semibold">Menu Paket</span>
+                  <p class="text-[11px] text-on-surface-variant leading-snug">Pisahkan isi paket dengan tanda <b>+</b> &amp; tulis harga di akhir mis. <b>15k</b></p>
+                </div>
+                <span class="text-xs font-semibold text-primary whitespace-nowrap"
+                  x-text="admin.main_menus.filter(i => i.value.trim()).length + ' aktif'"></span>
+              </div>
+              <template x-for="(item, idx) in admin.main_menus" :key="item.id">
+                <div class="flex items-center gap-2">
+                  <div class="relative flex-1">
+                    <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-outline">inventory_2</span>
+                    <input type="text" x-model="item.value" @input="syncAdminAlacarte(false)"
+                      @blur="item.value = toTitleCaseMenu(item.value); syncAdminAlacarte(false)"
+                      maxlength="150" placeholder="cth: Nasi + Ayam Rica Kemangi + Tumis Toge + Krupuk 15k"
+                      class="field pl-10 pr-3 py-2.5 font-medium capitalize" />
+                  </div>
+                  <button type="button" @click="admin.main_menus.splice(idx, 1); syncAdminAlacarte(false)" title="Hapus"
+                    class="w-10 h-10 rounded-xl text-tertiary hover:bg-red-50 flex items-center justify-center flex-shrink-0">
+                    <span class="material-symbols-outlined text-[20px]">delete</span>
+                  </button>
+                </div>
+              </template>
+              <button type="button" @click="addRow('main_menus')"
+                class="w-full py-2.5 rounded-xl border-2 border-dashed border-slate-200 text-sm font-semibold text-on-surface-variant hover:border-primary-container hover:text-primary transition flex items-center justify-center gap-1">
+                <span class="material-symbols-outlined text-[18px]">add</span> Tambah Menu Paket
+              </button>
+            </div>
+
+            <div class="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200/70 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold text-secondary flex items-center gap-1.5">
+                  <span class="material-symbols-outlined text-[16px]">auto_awesome</span>
+                  Menu Ala Carte (Otomatis dari Menu Paket)
+                </span>
+                <div class="flex items-center gap-2">
+                  <button type="button" x-show="admin.alacarte_menus.length" @click="syncAdminAlacarte(true)"
+                    title="Kembalikan semua harga ke default" class="text-[11px] font-semibold text-secondary hover:underline">
+                    Reset Default
+                  </button>
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white text-secondary border border-blue-100"
+                    x-text="admin.alacarte_menus.length + ' item'"></span>
+                </div>
+              </div>
+
+              <div class="space-y-2" x-show="admin.alacarte_menus.length">
+                <template x-for="al in admin.alacarte_menus" :key="al.id">
+                  <div class="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-white border border-blue-100 shadow-sm">
+                    <div class="min-w-0">
+                      <p class="text-sm font-semibold text-on-surface truncate" x-text="al.title"></p>
+                      <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full"
+                        :class="al.category === 'Lauk' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-on-surface-variant'"
+                        x-text="al.category === 'Lauk' ? 'Lauk • Pakai kuota' : al.category"></span>
+                    </div>
+                    <div class="flex items-center gap-1.5 bg-surface-container-low rounded-xl px-2.5 py-1.5 border border-slate-200/80 focus-within:border-primary focus-within:bg-white transition flex-shrink-0">
+                      <span class="text-xs font-bold text-on-surface-variant">Rp</span>
+                      <input type="number" inputmode="numeric" min="0" step="500"
+                        x-model.number="al.price" @blur="al.price = Math.max(0, parseInt(al.price, 10) || 0)"
+                        class="w-20 bg-transparent text-right font-head font-bold text-sm focus:outline-none" />
+                    </div>
+                  </div>
+                </template>
+              </div>
+
+              <p x-show="!admin.alacarte_menus.length" class="text-xs text-on-surface-variant italic">
+                Tambahkan tanda <b>+</b> pada Menu Paket di atas agar item Ala Carte muncul otomatis.
+              </p>
+            </div>
+
+            <template x-for="group in [
+              {key:'side_menus', label:'Menu Add-ons (Gorengan / Pendamping)', hint:'Cukup tulis mis. gorengan 2pcs 3k / orek tempe 3k', icon:'add_circle', ph:'cth: gorengan 2pcs 3k'},
+              {key:'custom_options', label:'Opsi Custom Paket', hint:'Tulis -4k / +2k jika mengubah harga paket', icon:'tune', ph:'cth: tanpa nasi -4k'}
+            ]" :key="group.key">
+              <div class="space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <span class="text-sm font-semibold" x-text="group.label"></span>
+                    <p class="text-[11px] text-on-surface-variant leading-snug" x-text="group.hint"></p>
+                  </div>
+                  <span class="text-xs font-semibold text-primary whitespace-nowrap"
+                    x-text="admin[group.key].filter(i => i.value.trim()).length + ' aktif'"></span>
+                </div>
+                <template x-for="(item, idx) in admin[group.key]" :key="item.id">
+                  <div class="flex items-center gap-2">
+                    <div class="relative flex-1">
+                      <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-outline"
+                        x-text="group.icon"></span>
+                      <input type="text" x-model="item.value" @blur="item.value = toTitleCaseMenu(item.value)"
+                        maxlength="150" :placeholder="group.ph" class="field pl-10 pr-3 py-2.5 font-medium capitalize" />
+                    </div>
+                    <button type="button" @click="admin[group.key].splice(idx, 1)" title="Hapus"
+                      class="w-10 h-10 rounded-xl text-tertiary hover:bg-red-50 flex items-center justify-center flex-shrink-0">
+                      <span class="material-symbols-outlined text-[20px]">delete</span>
+                    </button>
+                  </div>
+                </template>
+                <button type="button" @click="addRow(group.key)"
+                  class="w-full py-2.5 rounded-xl border-2 border-dashed border-slate-200 text-sm font-semibold text-on-surface-variant hover:border-primary-container hover:text-primary transition flex items-center justify-center gap-1">
+                  <span class="material-symbols-outlined text-[18px]">add</span> Tambah <span x-text="group.label"></span>
+                </button>
+              </div>
+            </template>
+
+            <button type="button" @click="saveConfig()" :disabled="saving"
+              class="btn-primary w-full py-3.5 rounded-full font-head font-semibold shadow-lg flex items-center justify-center gap-2">
+              <span class="material-symbols-outlined text-[20px]">check_circle</span>
+              <span x-text="saving ? 'Menyimpan…' : 'Simpan Konfigurasi'"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Laporan & Rekap -->
+      <div class="space-y-4">
+        <h3 class="font-head font-semibold text-[19px] flex items-center gap-2">
+          <span class="material-symbols-outlined text-primary">bar_chart</span> Laporan &amp; Rekap
+        </h3>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+          <div class="glass rounded-2xl shadow-card p-4">
+            <div class="w-9 h-9 rounded-xl bg-emerald-50 text-primary flex items-center justify-center mb-2"><span
+                class="material-symbols-outlined">shopping_cart</span></div>
+            <p class="font-head font-bold text-[26px] leading-none"><span x-text="summary.total"></span> <span
+                class="text-xs font-body font-medium text-on-surface-variant">slot</span></p>
+            <p class="text-xs text-on-surface-variant font-semibold mt-1">Kuota Terpakai (<span
+                x-text="summary.order_count || 0"></span> pemesan)</p>
+          </div>
+          <div x-show="summary.total_revenue > 0" class="glass rounded-2xl shadow-card p-4">
+            <div class="w-9 h-9 rounded-xl bg-emerald-50 text-primary flex items-center justify-center mb-2"><span
+                class="material-symbols-outlined">payments</span></div>
+            <p class="font-head font-bold text-[20px] sm:text-[22px] leading-tight text-primary"
+              x-text="formatIDR(summary.total_revenue)"></p>
+            <p class="text-xs text-on-surface-variant font-semibold mt-1">Estimasi Total Tagihan</p>
+          </div>
+          <template x-for="m in summary.by_main_menu" :key="'m-' + m.name">
+            <div class="glass rounded-2xl shadow-card p-4">
+              <div class="w-9 h-9 rounded-xl bg-surface-container-low text-primary flex items-center justify-center mb-2">
+                <span class="material-symbols-outlined">inventory_2</span>
+              </div>
+              <p class="font-head font-bold text-[26px] leading-none"><span x-text="m.count"></span> <span
+                  class="text-xs font-body font-medium text-on-surface-variant">paket</span></p>
+              <p class="text-xs text-on-surface-variant font-semibold mt-1 truncate" :title="m.name"
+                x-text="shortName(m.name)"></p>
+            </div>
+          </template>
+        </div>
+
+        <div class="flex flex-wrap gap-2 text-xs">
+          <template x-for="a in (summary.by_alacarte_menu || []).filter(x => x.count)" :key="'a-' + a.name">
+            <span class="px-3 py-1.5 rounded-full bg-blue-50 text-secondary font-semibold">Ala Carte <span
+                x-text="shortName(a.name)"></span>: <span x-text="a.count"></span></span>
+          </template>
+          <template x-for="s in summary.by_side_menu.filter(x => x.count)" :key="'s-' + s.name">
+            <span class="px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-800 font-semibold">+<span
+                x-text="shortName(s.name)"></span>: <span x-text="s.count"></span></span>
+          </template>
+          <template x-for="c in (summary.by_custom_option || []).filter(x => x.count)" :key="'c-' + c.name">
+            <span class="px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 font-semibold"><span
+                x-text="shortName(c.name)"></span>: <span x-text="c.count"></span></span>
+          </template>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button type="button" @click="copyRekapDapur()"
+            class="py-3.5 px-4 rounded-2xl bg-primary text-white font-semibold shadow-lg hover:opacity-95 active:scale-[.98] transition flex items-center justify-center gap-2 text-sm">
+            <span class="material-symbols-outlined text-[20px]">soup_kitchen</span> Salin Rekap Dapur
+          </button>
+          <button type="button" @click="copyRekapWAG()"
+            class="py-3.5 px-4 rounded-2xl bg-secondary text-white font-semibold shadow-lg hover:opacity-95 active:scale-[.98] transition flex items-center justify-center gap-2 text-sm">
+            <span class="material-symbols-outlined text-[20px]">format_list_numbered</span> Salin List WAG
+          </button>
+          <button type="button" @click="exportExcel()" :disabled="exporting"
+            class="py-3.5 px-4 rounded-2xl bg-white border border-slate-200 font-semibold shadow-card hover:bg-surface-container-low active:scale-[.98] transition flex items-center justify-center gap-2 text-sm">
+            <span class="material-symbols-outlined text-[20px]">download</span> <span
+              x-text="exporting ? 'Menyiapkan…' : 'Export Excel'"></span>
+          </button>
+        </div>
+
+        <!-- Orders -->
+        <div class="glass rounded-3xl shadow-card p-4 sm:p-5">
+          <div class="flex items-center justify-between mb-3">
+            <p class="font-semibold">Daftar Pesanan</p>
+            <span class="flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-primary"><span
+                class="w-2 h-2 rounded-full bg-primary-container animate-pulse"></span> LIVE</span>
+          </div>
+
+          <div x-show="!orders.length" class="py-10 text-center text-on-surface-variant">
+            <span class="material-symbols-outlined text-[40px] text-outline">receipt_long</span>
+            <p class="text-sm mt-1">Belum ada pesanan.</p>
+          </div>
+
+          <!-- Mobile cards -->
+          <div class="space-y-2.5 md:hidden" x-show="orders.length">
+            <template x-for="o in orders" :key="'c-' + o.id">
+              <div class="p-3.5 rounded-2xl bg-surface-container-low space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center flex-wrap gap-1.5 min-w-0">
+                    <span class="text-primary font-bold" x-text="'#' + String(o.id).padStart(3,'0')"></span>
+                    <span class="font-semibold truncate" x-text="o.name"></span>
+                    <span x-show="o.floor"
+                      class="px-2 py-0.5 rounded-full bg-emerald-100/80 text-primary text-[11px] font-bold"
+                      x-text="o.floor"></span>
+                  </div>
+                  <span class="text-xs font-semibold text-on-surface-variant flex-shrink-0"
+                    x-text="timeOf(o.timestamp)"></span>
+                </div>
+                <div x-show="o.phone" class="flex items-center gap-1 text-xs text-on-surface-variant">
+                  <span class="material-symbols-outlined text-[14px] text-primary">call</span>
+                  <a :href="waLink(o.phone)" target="_blank" rel="noopener"
+                    class="font-medium text-primary hover:underline" x-text="o.phone"></a>
+                </div>
+                <div class="flex items-start justify-between gap-2">
+                  <div class="space-y-0.5 min-w-0">
+                    <p x-show="o.main_menus && o.main_menus.length" class="text-sm font-medium text-on-surface"
+                      x-text="formatItemList(o.main_menus)"></p>
+                    <p x-show="o.alacarte_menus && o.alacarte_menus.length" class="text-xs font-semibold text-secondary"
+                      x-text="'Ala Carte: ' + formatItemList(o.alacarte_menus)"></p>
+                    <p x-show="o.side_menus && o.side_menus.length" class="text-xs text-primary font-semibold"
+                      x-text="'Add-on: ' + formatItemList(o.side_menus)"></p>
+                  </div>
+                  <span x-show="o.total_price > 0" class="text-xs font-head font-bold text-primary whitespace-nowrap"
+                    x-text="formatIDR(o.total_price)"></span>
+                </div>
+                <div x-show="hasCustom(o)"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 text-xs font-medium">
+                  <span class="material-symbols-outlined text-[14px]">tune</span>
+                  <span x-text="formatCustomOrder(o)"></span>
+                </div>
+                <div class="flex items-center justify-end gap-2 pt-1.5 border-t border-slate-200/70">
+                  <button type="button" @click="openEditOrder(o)"
+                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 text-primary hover:bg-emerald-100 text-xs font-semibold transition">
+                    <span class="material-symbols-outlined text-[15px]">edit</span> Edit
+                  </button>
+                  <button type="button" @click="askDeleteOrder(o)"
+                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-red-50 text-tertiary hover:bg-red-100 text-xs font-semibold transition">
+                    <span class="material-symbols-outlined text-[15px]">delete</span> Delete
+                  </button>
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <!-- Desktop table -->
+          <div class="hidden md:block overflow-x-auto" x-show="orders.length">
+            <table class="w-full text-[13px]">
+              <thead>
+                <tr class="text-left text-[11px] uppercase tracking-wider text-on-surface-variant">
+                  <th class="py-2.5 px-2 font-semibold">#</th>
+                  <th class="py-2.5 px-2 font-semibold">Waktu</th>
+                  <th class="py-2.5 px-2.5 font-semibold">Nama</th>
+                  <th class="py-2.5 px-2 font-semibold">Lantai</th>
+                  <th class="py-2.5 px-2.5 font-semibold">Nomor HP</th>
+                  <th class="py-2.5 px-2.5 font-semibold">Menu Paket</th>
+                  <th class="py-2.5 px-2.5 font-semibold">Ala Carte</th>
+                  <th class="py-2.5 px-2.5 font-semibold">Add-ons</th>
+                  <th class="py-2.5 px-2.5 font-semibold">Custom / Catatan</th>
+                  <th class="py-2.5 px-2.5 font-semibold">Total</th>
+                  <th class="py-2.5 px-2 font-semibold text-right">ACTION</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template x-for="o in orders" :key="'t-' + o.id">
+                  <tr class="border-t border-slate-100 hover:bg-surface-container-low/60 align-top">
+                    <td class="py-3 px-2 font-bold text-primary whitespace-nowrap"
+                      x-text="String(o.id).padStart(3,'0')"></td>
+                    <td class="py-3 px-2 text-on-surface-variant whitespace-nowrap" x-text="timeOf(o.timestamp)"></td>
+                    <td class="py-3 px-2.5 font-semibold" x-text="o.name"></td>
+                    <td class="py-3 px-2 whitespace-nowrap">
+                      <span x-show="o.floor"
+                        class="px-2 py-0.5 rounded-full bg-emerald-50 text-primary text-xs font-semibold"
+                        x-text="o.floor"></span>
+                      <span x-show="!o.floor" class="text-on-surface-variant">-</span>
+                    </td>
+                    <td class="py-3 px-2.5 whitespace-nowrap">
+                      <a x-show="o.phone" :href="waLink(o.phone)" target="_blank" rel="noopener"
+                        class="text-primary font-medium hover:underline" x-text="o.phone"></a>
+                      <span x-show="!o.phone" class="text-on-surface-variant">-</span>
+                    </td>
+                    <td class="py-3 px-2.5 font-medium" x-text="formatItemList(o.main_menus) || '-'"></td>
+                    <td class="py-3 px-2.5 text-secondary font-medium" x-text="formatItemList(o.alacarte_menus) || '-'"></td>
+                    <td class="py-3 px-2.5 text-on-surface-variant" x-text="formatItemList(o.side_menus) || '-'"></td>
+                    <td class="py-3 px-2.5">
+                      <span x-show="hasCustom(o)"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 text-amber-900 text-xs font-semibold"
+                        x-text="formatCustomOrder(o)"></span>
+                      <span x-show="!hasCustom(o)" class="text-on-surface-variant">-</span>
+                    </td>
+                    <td class="py-3 px-2.5 font-head font-bold text-primary whitespace-nowrap"
+                      x-text="o.total_price > 0 ? formatIDR(o.total_price) : '-'"></td>
+                    <td class="py-3 px-2 whitespace-nowrap text-right">
+                      <div class="inline-flex items-center justify-end gap-1">
+                        <button type="button" @click="openEditOrder(o)" title="Edit Pesanan"
+                          class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-primary hover:bg-emerald-100 text-xs font-semibold transition">
+                          <span class="material-symbols-outlined text-[14px]">edit</span>
+                          <span>Edit</span>
+                        </button>
+                        <button type="button" @click="askDeleteOrder(o)" title="Hapus Pesanan"
+                          class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-red-50 text-tertiary hover:bg-red-100 text-xs font-semibold transition">
+                          <span class="material-symbols-outlined text-[14px]">delete</span>
+                          <span>Delete</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="flex justify-center pt-1">
+          <button type="button" @click="confirmReset = true"
+            class="px-5 py-2.5 rounded-full text-sm font-semibold text-tertiary hover:bg-red-50 transition flex items-center gap-2">
+            <span class="material-symbols-outlined text-[20px]">restart_alt</span> Reset Data Hari Ini
+          </button>
+        </div>
+
+        <!-- Keamanan PIN Admin -->
+        <div class="glass rounded-3xl shadow-card overflow-hidden">
+          <button type="button" @click="showAdvanced = !showAdvanced"
+            class="w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-surface-container-low/60 transition">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-surface-container-low text-primary flex items-center justify-center flex-shrink-0">
+                <span class="material-symbols-outlined text-[20px]">shield_lock</span>
+              </div>
+              <div>
+                <p class="font-head font-semibold text-sm sm:text-base">Keamanan PIN Admin</p>
+                <p class="text-xs text-on-surface-variant">Klik untuk mengganti 6-digit PIN akses Dashboard Admin</p>
+              </div>
+            </div>
+            <span class="material-symbols-outlined text-on-surface-variant transition-transform duration-200"
+              :class="showAdvanced && 'rotate-180'">expand_more</span>
+          </button>
+
+          <div x-show="showAdvanced" x-transition class="px-5 pb-5 pt-3 border-t border-slate-100 space-y-4">
+            <div class="max-w-sm space-y-2">
+              <label class="text-sm font-semibold flex items-center gap-1.5">
+                <span class="material-symbols-outlined text-[18px] text-primary">password</span> Ganti PIN Admin Baru
+              </label>
+              <input type="password" inputmode="numeric" maxlength="6" x-model="admin.new_pin"
+                @input="admin.new_pin = admin.new_pin.replace(/\D/g,'')" placeholder="Masukkan 6 digit PIN baru"
+                class="field px-4 py-2.5 tracking-[0.25em]" autocomplete="new-password" />
+            </div>
+
+            <button type="button" @click="saveConfig()" :disabled="saving || !admin.new_pin"
+              class="btn-primary w-full sm:w-auto px-6 py-3 rounded-full font-head font-semibold text-sm shadow flex items-center justify-center gap-2">
+              <span class="material-symbols-outlined text-[18px]">save</span>
+              <span x-text="saving ? 'Menyimpan…' : 'Simpan PIN Baru'"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- RESET MODAL -->
+  <div x-cloak x-show="confirmReset" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4"
+    @keydown.escape.window="confirmReset = false">
+    <div x-show="confirmReset" x-transition.opacity class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+      @click="confirmReset = false"></div>
+    <div x-show="confirmReset" x-transition class="relative w-full max-w-sm bg-white rounded-3xl shadow-2xl p-6 text-center">
+      <div class="w-14 h-14 mx-auto rounded-full bg-red-50 text-tertiary flex items-center justify-center mb-3">
+        <span class="material-symbols-outlined text-[28px]">warning</span>
+      </div>
+      <h4 class="font-head font-semibold text-lg">Reset data hari ini?</h4>
+      <p class="text-sm text-on-surface-variant mt-1">Semua <b x-text="summary.order_count || 0"></b> pesanan (<b
+          x-text="summary.total"></b> slot kuota) akan dihapus permanen. Konfigurasi menu tetap tersimpan.</p>
+      <div class="grid grid-cols-2 gap-2 mt-5">
+        <button type="button" @click="confirmReset = false" class="py-3 rounded-full bg-surface-container-low font-semibold">Batal</button>
+        <button type="button" @click="resetOrders()" class="py-3 rounded-full bg-tertiary text-white font-semibold">Ya, Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DELETE SINGLE ORDER MODAL -->
+  <div x-cloak x-show="deleteTarget" class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4"
+    @keydown.escape.window="deleteTarget = null">
+    <div x-show="deleteTarget" x-transition.opacity class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+      @click="deleteTarget = null"></div>
+    <div x-show="deleteTarget" x-transition class="relative w-full max-w-sm bg-white rounded-3xl shadow-2xl p-6 text-center">
+      <div class="w-14 h-14 mx-auto rounded-full bg-red-50 text-tertiary flex items-center justify-center mb-3">
+        <span class="material-symbols-outlined text-[28px]">delete_forever</span>
+      </div>
+      <h4 class="font-head font-semibold text-lg">Hapus pesanan <span class="text-primary"
+          x-text="deleteTarget ? '#' + String(deleteTarget.id).padStart(3,'0') : ''"></span>?</h4>
+      <p class="text-sm text-on-surface-variant mt-1">
+        Pesanan atas nama <b x-text="deleteTarget ? buyerWAGLabel(deleteTarget) : ''"></b> akan dihapus permanen<span
+          x-show="deleteTarget && deleteTarget.quota_used > 0"> dan <b
+            x-text="deleteTarget ? deleteTarget.quota_used : 0"></b> slot kuota dikembalikan</span>.
+      </p>
+      <div class="grid grid-cols-2 gap-2 mt-5">
+        <button type="button" @click="deleteTarget = null" :disabled="deletingOrder"
+          class="py-3 rounded-full bg-surface-container-low font-semibold">Batal</button>
+        <button type="button" @click="confirmDeleteOrder()" :disabled="deletingOrder"
+          class="py-3 rounded-full bg-tertiary text-white font-semibold"
+          x-text="deletingOrder ? 'Menghapus…' : 'Ya, Hapus'"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EDIT ORDER MODAL -->
+  <div x-cloak x-show="editModal && editOrder"
+    class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+    @keydown.escape.window="if (!editSaving) editModal = false">
+    <div x-show="editModal" x-transition.opacity class="absolute inset-0 bg-slate-900/45 backdrop-blur-sm"
+      @click="if (!editSaving) editModal = false"></div>
+    <div x-show="editModal && editOrder" x-transition
+      class="relative w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2.5 py-1 rounded-xl bg-emerald-50 text-primary font-head font-bold text-sm"
+            x-text="editOrder ? '#' + String(editOrder.id).padStart(3,'0') : ''"></span>
+          <div>
+            <h4 class="font-head font-semibold text-base">Edit Pesanan</h4>
+            <p class="text-xs text-on-surface-variant"
+              x-text="editOrder ? 'Slot kuota saat ini: ' + editOrder.old_quota_used + ' porsi' : ''"></p>
+          </div>
+        </div>
+        <button type="button" @click="editModal = false" :disabled="editSaving"
+          class="w-9 h-9 rounded-full bg-surface-container-low flex items-center justify-center text-on-surface-variant hover:text-on-surface">
+          <span class="material-symbols-outlined text-[20px]">close</span>
+        </button>
+      </div>
+
+      <form @submit.prevent="saveEditOrder()" class="flex-1 overflow-y-auto p-5 space-y-5">
+        <div class="space-y-3">
+          <div class="space-y-1">
+            <label class="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Nama Pemesan</label>
+            <input type="text" x-model="editOrder.name" @blur="editOrder.name = toTitleCaseName(editOrder.name)"
+              maxlength="60" required class="field px-3.5 py-2.5 font-medium" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="space-y-1">
+              <label class="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Info Lantai</label>
+              <input type="text" x-model="editOrder.floor" @blur="editOrder.floor = formatFloorInput(editOrder.floor)"
+                maxlength="30" placeholder="cth : Lt 10" class="field px-3.5 py-2.5 font-medium" />
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Nomor HP</label>
+              <input type="tel" inputmode="tel" x-model="editOrder.phone"
+                @input="editOrder.phone = editOrder.phone.replace(/[^0-9+]/g, '')" maxlength="18"
+                placeholder="cth : 081234567890" class="field px-3.5 py-2.5 font-medium" />
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-2" x-show="editMenuOptions('main_menus', 'extra_mains').length">
+          <p class="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Menu Paket</p>
+          <div class="space-y-2">
+            <template x-for="m in editMenuOptions('main_menus', 'extra_mains')" :key="'em-' + m">
+              <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border"
+                :class="(editOrder.main_qtys[m] || 0) > 0 ? 'bg-emerald-50/75 border-primary-container' : 'bg-surface-container-low border-transparent'">
+                <div class="min-w-0">
+                  <p class="text-sm font-semibold truncate" x-text="shortName(m)"></p>
+                  <p class="text-xs text-primary font-semibold" x-text="menuParts(m).priceLabel || 'Paket'"></p>
+                </div>
+                <div class="flex items-center gap-2 bg-white px-2 py-1 rounded-full border border-slate-100">
+                  <button type="button" @click="adjEditQty('main_qtys', m, -1)"
+                    class="w-7 h-7 rounded-full bg-surface-container flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[15px]">remove</span>
+                  </button>
+                  <span class="font-head font-bold text-sm min-w-[18px] text-center"
+                    x-text="editOrder.main_qtys[m] || 0"></span>
+                  <button type="button" @click="adjEditQty('main_qtys', m, 1)"
+                    class="w-7 h-7 rounded-full btn-primary text-white flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[15px]">add</span>
+                  </button>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <div class="space-y-2" x-show="editMenuOptions('alacarte_menus', 'extra_alacartes').length">
+          <p class="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Menu Ala Carte</p>
+          <div class="space-y-2">
+            <template x-for="a in editMenuOptions('alacarte_menus', 'extra_alacartes')" :key="'ea-' + a">
+              <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border"
+                :class="(editOrder.alacarte_qtys[a] || 0) > 0 ? 'bg-amber-50/75 border-amber-300' : 'bg-surface-container-low border-transparent'">
+                <div class="min-w-0">
+                  <p class="text-sm font-semibold truncate" x-text="shortName(a)"></p>
+                  <p class="text-xs text-secondary font-semibold"
+                    x-text="(menuParts(a).priceLabel || '') + (isQuotaAlacarte(a) ? ' • Pakai kuota' : ' • Non-kuota')"></p>
+                </div>
+                <div class="flex items-center gap-2 bg-white px-2 py-1 rounded-full border border-slate-100">
+                  <button type="button" @click="adjEditQty('alacarte_qtys', a, -1)"
+                    class="w-7 h-7 rounded-full bg-surface-container flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[15px]">remove</span>
+                  </button>
+                  <span class="font-head font-bold text-sm min-w-[18px] text-center"
+                    x-text="editOrder.alacarte_qtys[a] || 0"></span>
+                  <button type="button" @click="adjEditQty('alacarte_qtys', a, 1)"
+                    class="w-7 h-7 rounded-full bg-secondary text-white flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[15px]">add</span>
+                  </button>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <div class="space-y-2" x-show="editMenuOptions('side_menus', 'extra_sides').length">
+          <p class="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Add-ons</p>
+          <div class="space-y-2">
+            <template x-for="s in editMenuOptions('side_menus', 'extra_sides')" :key="'es-' + s">
+              <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border"
+                :class="(editOrder.side_qtys[s] || 0) > 0 ? 'bg-emerald-50/75 border-primary-container' : 'bg-surface-container-low border-transparent'">
+                <div class="min-w-0">
+                  <p class="text-sm font-semibold truncate" x-text="shortName(s)"></p>
+                  <p class="text-xs text-primary font-semibold" x-text="menuParts(s).priceLabel || 'Add-on'"></p>
+                </div>
+                <div class="flex items-center gap-2 bg-white px-2 py-1 rounded-full border border-slate-100">
+                  <button type="button" @click="adjEditQty('side_qtys', s, -1)"
+                    class="w-7 h-7 rounded-full bg-surface-container flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[15px]">remove</span>
+                  </button>
+                  <span class="font-head font-bold text-sm min-w-[18px] text-center"
+                    x-text="editOrder.side_qtys[s] || 0"></span>
+                  <button type="button" @click="adjEditQty('side_qtys', s, 1)"
+                    class="w-7 h-7 rounded-full btn-primary text-white flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[15px]">add</span>
+                  </button>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <div class="space-y-2"
+          x-show="editTotalMainQty > 0 && editMenuOptions('custom_options', 'extra_customs').length">
+          <p class="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Custom Paket</p>
+          <div class="space-y-2">
+            <template x-for="co in editMenuOptions('custom_options', 'extra_customs')" :key="'ec-' + co">
+              <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border"
+                :class="(editOrder.custom_qtys[co] || 0) > 0 ? 'bg-amber-50/80 border-amber-300' : 'bg-surface-container-low border-transparent'">
+                <div class="min-w-0">
+                  <p class="text-sm font-semibold truncate" x-text="shortName(co)"></p>
+                  <p class="text-xs text-amber-800" x-text="customPriceHint(co)"></p>
+                </div>
+                <div class="flex items-center gap-2 bg-white px-2 py-1 rounded-full border border-slate-100">
+                  <button type="button" @click="adjEditQty('custom_qtys', co, -1)"
+                    class="w-7 h-7 rounded-full bg-surface-container flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[15px]">remove</span>
+                  </button>
+                  <span class="font-head font-bold text-sm min-w-[18px] text-center"
+                    x-text="editOrder.custom_qtys[co] || 0"></span>
+                  <button type="button" @click="adjEditQty('custom_qtys', co, 1)"
+                    class="w-7 h-7 rounded-full bg-amber-500 text-white flex items-center justify-center">
+                    <span class="material-symbols-outlined text-[15px]">add</span>
+                  </button>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <div class="space-y-1">
+          <label class="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Catatan Tambahan</label>
+          <input type="text" x-model="editOrder.custom_note" maxlength="200" placeholder="cth : Sambal dipisah..."
+            class="field px-3.5 py-2.5" />
+        </div>
+      </form>
+
+      <div class="px-5 py-4 border-t border-slate-100 bg-surface-container-low/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <p class="text-xs text-on-surface-variant">Total Tagihan • Slot Kuota: <b x-text="editTotalQuotaSelected"></b></p>
+          <p class="font-head font-bold text-lg text-primary" x-text="formatIDR(editEstimatedTotal)"></p>
+        </div>
+        <div class="grid grid-cols-2 sm:flex gap-2">
+          <button type="button" @click="editModal = false" :disabled="editSaving"
+            class="px-5 py-2.5 rounded-full bg-white border border-slate-200 font-semibold text-sm">Batal</button>
+          <button type="button" @click="saveEditOrder()" :disabled="editSaving"
+            class="btn-primary px-6 py-2.5 rounded-full font-head font-semibold text-sm shadow">
+            <span x-text="editSaving ? 'Menyimpan…' : 'Simpan Perubahan'"></span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM NAV -->
+  <nav class="fixed bottom-0 inset-x-0 z-40 bg-surface/85 backdrop-blur-xl shadow-[0_-4px_20px_rgba(0,0,0,0.04)] pb-safe">
+    <div class="max-w-md mx-auto flex justify-around items-center h-16">
+      <a href="#" @click.prevent="go('order')"
+        class="flex flex-col items-center justify-center min-w-[72px] py-1 transition-colors"
+        :class="view === 'order' ? 'text-primary font-semibold' : 'text-on-surface-variant'">
+        <span class="material-symbols-outlined text-[24px]" :class="view === 'order' && 'icon-fill'">restaurant_menu</span>
+        <span class="text-xs mt-0.5">Pesan</span>
+      </a>
+      <a href="#admin" @click.prevent="go('admin')"
+        class="flex flex-col items-center justify-center min-w-[72px] py-1 transition-colors"
+        :class="view === 'admin' ? 'text-primary font-semibold' : 'text-on-surface-variant'">
+        <span class="material-symbols-outlined text-[24px]" :class="view === 'admin' && 'icon-fill'">storefront</span>
+        <span class="text-xs mt-0.5">Admin Kelola</span>
+      </a>
+    </div>
+  </nav>
+
+  <script src="./js/config.js"></script>
+  <script src="./js/app.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+</body>
+
+</html>

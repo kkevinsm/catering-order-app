@@ -1,0 +1,1287 @@
+document.addEventListener('dblclick', (e) => { e.preventDefault(); }, { passive: false });
+document.addEventListener('gesturestart', (e) => { e.preventDefault(); }, { passive: false });
+
+function app() {
+  const API_BASE = (window.MBG_CONFIG && window.MBG_CONFIG.API_BASE) || '';
+  let rowId = 0;
+
+  const toRows = (list) => (list || []).map((v) => ({ id: ++rowId, value: v }));
+  const emptySummary = () => ({
+    total: 0,
+    package_total: 0,
+    lauk_alacarte: 0,
+    order_count: 0,
+    total_revenue: 0,
+    quota: 0,
+    remaining: 0,
+    custom_order_count: 0,
+    by_main_menu: [],
+    by_alacarte_menu: [],
+    by_side_menu: [],
+    by_custom_option: [],
+  });
+  const freshForm = () => ({
+    name: '',
+    floor: '',
+    phone: '',
+    main_qtys: {},
+    alacarte_qtys: {},
+    side_qtys: {},
+    custom_qtys: {},
+    custom_note: '',
+    payment_method: 'cash',
+  });
+
+  return {
+    view: 'order',
+    loading: true,
+    config: {
+      is_open: false,
+      global_quota: 0,
+      main_menus: [],
+      alacarte_menus: [],
+      quota_alacartes: [],
+      side_menus: [],
+      custom_options: [],
+      qr_url: '',
+      used: 0,
+      remaining: 0,
+    },
+    form: freshForm(),
+    submitting: false,
+    toast: { show: false, msg: '', type: 'success', timer: null },
+
+    // admin state (session is stored in HttpOnly cookie, never in JS/sessionStorage)
+    pinInput: '',
+    authed: false,
+    loggingIn: false,
+    loginError: '',
+    shake: false,
+    showAdvanced: false,
+    admin: {
+      is_open: false,
+      global_quota: 0,
+      main_menus: [],
+      alacarte_menus: [],
+      side_menus: [],
+      custom_options: [],
+      qr_url: '',
+      new_pin: '',
+    },
+    orders: [],
+    summary: emptySummary(),
+    saving: false,
+    togglingOpen: false,
+    exporting: false,
+    refreshing: false,
+    quotaSyncStatus: '',
+    quotaTimer: null,
+    sseSource: null,
+    orderPollTimer: null,
+    adminPollTimer: null,
+    confirmReset: false,
+    editModal: false,
+    editSaving: false,
+    editOrder: null,
+    deleteTarget: null,
+    deletingOrder: false,
+
+    get isRealtimeActive() {
+      return Boolean(this.config && this.config.is_open && (this.config.remaining || 0) > 0);
+    },
+
+    get quotaPct() {
+      return this.summary.quota > 0 ? Math.min(100, Math.round((this.summary.total / this.summary.quota) * 100)) : 100;
+    },
+    get totalMainQty() {
+      return (this.config.main_menus || []).reduce((sum, m) => sum + (this.form.main_qtys[m] || 0), 0);
+    },
+    get totalAlacarteQty() {
+      return (this.config.alacarte_menus || []).reduce((sum, a) => sum + (this.form.alacarte_qtys[a] || 0), 0);
+    },
+    get totalSideQty() {
+      return (this.config.side_menus || []).reduce((sum, s) => sum + (this.form.side_qtys[s] || 0), 0);
+    },
+    get totalQuotaAlacarteQty() {
+      return (this.config.alacarte_menus || []).reduce(
+        (sum, a) => sum + (this.isQuotaAlacarte(a) ? this.form.alacarte_qtys[a] || 0 : 0),
+        0
+      );
+    },
+    get totalQuotaSelected() {
+      return this.totalMainQty + this.totalQuotaAlacarteQty;
+    },
+    get hasAnyMainOrAlacarte() {
+      return this.totalMainQty > 0 || this.totalAlacarteQty > 0 || this.totalSideQty > 0;
+    },
+    get totalSelectedCount() {
+      return this.totalMainQty + this.totalAlacarteQty + this.totalSideQty;
+    },
+    get editTotalMainQty() {
+      if (!this.editOrder) return 0;
+      return Object.values(this.editOrder.main_qtys || {}).reduce((s, q) => s + (q || 0), 0);
+    },
+    get editTotalQuotaSelected() {
+      if (!this.editOrder) return 0;
+      const alaQuota = Object.entries(this.editOrder.alacarte_qtys || {}).reduce(
+        (s, [k, q]) => s + (q > 0 && this.isQuotaAlacarte(k) ? q : 0),
+        0
+      );
+      return this.editTotalMainQty + alaQuota;
+    },
+    get editEstimatedTotal() {
+      if (!this.editOrder) return 0;
+      return this.calcMenusTotal(
+        this.editOrder.main_qtys,
+        this.editOrder.alacarte_qtys,
+        this.editOrder.side_qtys,
+        this.editOrder.custom_qtys,
+        this.editTotalMainQty
+      );
+    },
+    calcMenusTotal(mainQtys, alaQtys, sideQtys, customQtys, mainCount) {
+      let total = 0;
+      const addMap = (qtys) => {
+        Object.entries(qtys || {}).forEach(([name, q]) => {
+          if (q > 0) total += q * this.menuParts(name).priceNum;
+        });
+      };
+      addMap(mainQtys);
+      addMap(alaQtys);
+      addMap(sideQtys);
+      if (mainCount > 0) addMap(customQtys);
+      return Math.max(0, total);
+    },
+    get estimatedTotal() {
+      return this.calcMenusTotal(
+        this.form.main_qtys,
+        this.form.alacarte_qtys,
+        this.form.side_qtys,
+        this.form.custom_qtys,
+        this.totalMainQty
+      );
+    },
+
+    isQuotaAlacarte(a) {
+      return (this.config.quota_alacartes || []).includes(a);
+    },
+
+    extractPrice(raw) {
+      const str = String(raw || '').replace(/\s+/g, ' ').trim();
+      if (!str) return { body: '', priceNum: 0, priceLabel: '', signedLabel: '', compactTag: '' };
+
+      const parseToken = (tok) => {
+        const km = String(tok || '').trim().match(/^([+-])?\s*(?:rp\.?\s*)?(\d+(?:[.,]\d+)?)\s*(k|rb|ribu)?$/i);
+        if (!km) return null;
+        const sign = km[1] === '-' ? -1 : 1;
+        const prefix = km[1] === '-' ? '-' : km[1] === '+' ? '+' : '';
+        const rawNum = km[2];
+        const numRaw = /^\d{1,3}(?:\.\d{3})+$/.test(rawNum) ? rawNum.replace(/\./g, '') : rawNum.replace(/,/g, '.');
+        const val = parseFloat(numRaw);
+        if (Number.isNaN(val)) return null;
+        const absVal = km[3] ? Math.round(val * 1000) : Math.round(val);
+        const priceNum = sign * absVal;
+        const fmtAbs = absVal === 0 ? 'Rp 0' : absVal >= 1000 ? 'Rp ' + absVal.toLocaleString('id-ID') : String(tok).trim();
+        let compact;
+        if (absVal >= 1000 && absVal % 1000 === 0) compact = `(${prefix}${absVal / 1000}k)`;
+        else if (absVal >= 1000 && absVal % 100 === 0) compact = `(${prefix}${(absVal / 1000).toFixed(1)}k)`;
+        else compact = `(${prefix}${absVal})`;
+        return {
+          priceNum,
+          priceLabel: sign < 0 ? '-' + fmtAbs : fmtAbs,
+          signedLabel: sign < 0 ? '-' + fmtAbs : '+' + fmtAbs,
+          compactTag: compact,
+        };
+      };
+
+      const pm = str.match(/\(([^()]+)\)\s*$/);
+      if (pm) {
+        const res = parseToken(pm[1]);
+        if (res) return Object.assign({ body: str.slice(0, pm.index).trim() }, res);
+      }
+
+      const bm = str.match(
+        /(?:^|\s)((?:[+-]\s*)?(?:rp\.?\s*\d+(?:[.,]\d+)?(?:\s*(?:k|rb|ribu))?|\d+(?:[.,]\d+)?\s*(?:k|rb|ribu)|[+-]\s*\d{3,}|\d{4,}))\s*$/i
+      );
+      if (bm) {
+        const body = str.slice(0, bm.index).trim();
+        if (body) {
+          const res = parseToken(bm[1]);
+          if (res) return Object.assign({ body }, res);
+        }
+      }
+
+      return { body: str, priceNum: 0, priceLabel: '', signedLabel: '', compactTag: '' };
+    },
+
+    menuParts(raw) {
+      const { body, priceLabel, signedLabel, priceNum } = this.extractPrice(raw);
+      let title = body;
+      let desc = '';
+      const dashIdx = body.indexOf(' - ');
+      if (dashIdx > 0) {
+        title = body.slice(0, dashIdx).trim();
+        desc = body.slice(dashIdx + 3).trim();
+      } else if (body.includes('+')) {
+        const nonLaukRe =
+          /^(nasi|sayur|tumis|capcay|sop|sup|bening|oseng|cah|urap|pecel|krupuk|kerupuk|emping|peyek|sambal|sambel|kuah|lalap|lalapan)\b/i;
+        const lauk = body
+          .split('+')
+          .map((p) => p.trim())
+          .find((p) => p && !nonLaukRe.test(p));
+        if (lauk) {
+          title = 'Paket ' + lauk;
+          desc = body;
+        }
+      }
+      return { title, desc, priceLabel, signedLabel, priceNum };
+    },
+
+    classifyAlacarteTitle(title) {
+      if (/^nasi\b/i.test(title)) return 'Nasi';
+      if (/^(sayur|tumis|capcay|sop|sup|bening|oseng|cah|urap|pecel|lalap|lalapan)\b/i.test(title)) return 'Sayur';
+      return 'Lauk';
+    },
+
+    defaultAlacartePrice(title) {
+      const cat = this.classifyAlacarteTitle(title);
+      if (cat === 'Nasi') return 5000;
+      if (cat === 'Sayur') return 3000;
+      return 8000;
+    },
+
+    formatMenuWithPrice(title, price) {
+      const clean = String(title || '').replace(/\s+/g, ' ').trim();
+      if (!clean) return '';
+      const p = Math.max(0, parseInt(price, 10) || 0);
+      let tag;
+      if (p >= 1000 && p % 1000 === 0) tag = `(${p / 1000}k)`;
+      else if (p >= 1000 && p % 100 === 0) tag = `(${(p / 1000).toFixed(1)}k)`;
+      else tag = `(${p})`;
+      return `${clean} ${tag}`;
+    },
+
+    toAlacarteRows(list) {
+      return (list || [])
+        .map((raw) => {
+          const ex = this.extractPrice(raw);
+          const title = ex.body || String(raw || '').trim();
+          return {
+            id: ++rowId,
+            title,
+            price: ex.priceLabel ? Math.max(0, ex.priceNum) : this.defaultAlacartePrice(title),
+            category: this.classifyAlacarteTitle(title),
+          };
+        })
+        .filter((r) => r.title);
+    },
+
+    syncAdminAlacarte(resetToDefault = false) {
+      const existingPriceByKey = new Map();
+      if (!resetToDefault) {
+        (this.admin.alacarte_menus || []).forEach((r) => {
+          if (r && r.title) existingPriceByKey.set(r.title.toLowerCase(), Math.max(0, parseInt(r.price, 10) || 0));
+        });
+      }
+
+      const nasiList = [];
+      const laukList = [];
+      const sayurList = [];
+      const seen = new Set();
+      const skipRe = /^(krupuk|kerupuk|emping|peyek|sambal|sambel)\b/i;
+
+      (this.admin.main_menus || []).forEach((row) => {
+        let { body } = this.extractPrice(row.value || '');
+        const dashIdx = body.indexOf(' - ');
+        if (dashIdx > 0) body = body.slice(dashIdx + 3).trim();
+        if (!body.includes('+')) return;
+        body.split('+').forEach((rawPart) => {
+          const ex = this.extractPrice(rawPart);
+          const cleanTitle = this.extractPrice(this.toTitleCaseMenu(ex.body)).body;
+          if (!cleanTitle || skipRe.test(cleanTitle)) return;
+          const key = cleanTitle.toLowerCase();
+          if (seen.has(key)) return;
+          seen.add(key);
+
+          const category = this.classifyAlacarteTitle(cleanTitle);
+          const fallbackPrice =
+            !resetToDefault && ex.priceLabel ? Math.max(0, ex.priceNum) : this.defaultAlacartePrice(cleanTitle);
+          const price = existingPriceByKey.has(key) ? existingPriceByKey.get(key) : fallbackPrice;
+          const entry = { id: ++rowId, title: cleanTitle, price, category };
+          if (category === 'Nasi') nasiList.push(entry);
+          else if (category === 'Sayur') sayurList.push(entry);
+          else laukList.push(entry);
+        });
+      });
+      this.admin.alacarte_menus = [...nasiList, ...laukList, ...sayurList];
+    },
+
+    customPriceHint(co) {
+      const p = this.menuParts(co);
+      if (p.priceNum < 0) {
+        const sampleBase = (this.config.main_menus || []).map((m) => this.menuParts(m).priceNum).find((v) => v > 0) || 0;
+        if (sampleBase > 0 && sampleBase + p.priceNum > 0) {
+          return `Jadi ${this.formatIDR(sampleBase + p.priceNum)} / paket (${p.signedLabel})`;
+        }
+        return `${p.signedLabel} / paket`;
+      }
+      if (p.priceNum > 0) return `${p.signedLabel} / paket`;
+      return 'Harga tetap';
+    },
+
+    toTitleCaseMenu(s) {
+      const { body, compactTag } = this.extractPrice(s);
+      if (!body) return '';
+      const suffix = compactTag ? ' ' + compactTag : '';
+      const unitRe = /^\d+\s*(k|rb|ribu|pcs|gr|gram|ml|l|bks|porsi)$/i;
+      const titled = body
+        .split(' ')
+        .map((w) => {
+          if (!w || ['-', '+', '/', '&'].includes(w)) return w;
+          if (unitRe.test(w)) return w.toLowerCase();
+          return w.replace(/(^|[\/(\-])([a-zA-ZÀ-ÿ])/g, (_, sep, ch) => sep + ch.toUpperCase());
+        })
+        .join(' ');
+      return (titled + suffix).trim();
+    },
+
+    toTitleCaseName(s) {
+      return String(s || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .split(' ')
+        .map((w) => {
+          if (!w) return w;
+          return w.replace(/(^|[\/(\-.])([a-zA-ZÀ-ÿ])/g, (_, sep, ch) => sep + ch.toUpperCase());
+        })
+        .join(' ');
+    },
+
+    formatFloorInput(s) {
+      const clean = String(s || '').replace(/\s+/g, ' ').trim();
+      if (!clean) return '';
+      if (/^\d+[a-zA-Z]?$/.test(clean)) return 'Lt ' + clean.toUpperCase();
+      const m = clean.match(/^(?:lt\.?|lantai)\s*(.+)$/i);
+      if (m) return 'Lt ' + this.toTitleCaseName(m[1]);
+      return this.toTitleCaseName(clean);
+    },
+
+    buyerWAGLabel(o) {
+      if (!o) return '';
+      return o.floor ? `${o.name} ${o.floor}` : o.name;
+    },
+
+    waLink(phone) {
+      let d = String(phone || '').replace(/\D/g, '');
+      if (!d) return '#';
+      if (d.startsWith('0')) d = '62' + d.slice(1);
+      return 'https://wa.me/' + d;
+    },
+
+    shortName(s) {
+      return this.menuParts(s).title || s;
+    },
+
+    formatIDR(n) {
+      return 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+    },
+
+    clampCustomQtys() {
+      const max = this.totalMainQty;
+      Object.keys(this.form.custom_qtys).forEach((k) => {
+        if (this.form.custom_qtys[k] > max) this.form.custom_qtys[k] = max;
+      });
+    },
+
+    getMainQty(m) {
+      return this.form.main_qtys[m] || 0;
+    },
+    incMain(m) {
+      if (this.totalQuotaSelected >= this.config.remaining) return;
+      this.form.main_qtys[m] = (this.form.main_qtys[m] || 0) + 1;
+    },
+    decMain(m) {
+      const cur = this.form.main_qtys[m] || 0;
+      if (cur > 0) {
+        this.form.main_qtys[m] = cur - 1;
+        this.clampCustomQtys();
+      }
+    },
+
+    getAlacarteQty(a) {
+      return this.form.alacarte_qtys[a] || 0;
+    },
+    incAlacarte(a) {
+      if (this.isQuotaAlacarte(a) && this.totalQuotaSelected >= this.config.remaining) return;
+      this.form.alacarte_qtys[a] = (this.form.alacarte_qtys[a] || 0) + 1;
+    },
+    decAlacarte(a) {
+      const cur = this.form.alacarte_qtys[a] || 0;
+      if (cur > 0) this.form.alacarte_qtys[a] = cur - 1;
+    },
+
+    getSideQty(s) {
+      return this.form.side_qtys[s] || 0;
+    },
+    incSide(s) {
+      this.form.side_qtys[s] = (this.form.side_qtys[s] || 0) + 1;
+    },
+    decSide(s) {
+      const cur = this.form.side_qtys[s] || 0;
+      if (cur > 0) this.form.side_qtys[s] = cur - 1;
+    },
+
+    getCustomQty(co) {
+      return this.form.custom_qtys[co] || 0;
+    },
+    tapCustom(co) {
+      if (this.totalMainQty <= 0) {
+        return this.notify('Pilih Menu Paket terlebih dahulu untuk custom paket', 'error');
+      }
+      if (this.totalMainQty === 1) {
+        this.form.custom_qtys[co] = this.getCustomQty(co) > 0 ? 0 : 1;
+      } else {
+        this.incCustom(co);
+      }
+    },
+    incCustom(co) {
+      if (this.totalMainQty <= 0) {
+        return this.notify('Pilih Menu Paket terlebih dahulu untuk custom paket', 'error');
+      }
+      const cur = this.getCustomQty(co);
+      if (cur < this.totalMainQty) this.form.custom_qtys[co] = cur + 1;
+    },
+    decCustom(co) {
+      const cur = this.getCustomQty(co);
+      if (cur > 0) this.form.custom_qtys[co] = cur - 1;
+    },
+
+    orderPreviewText() {
+      const parts = [];
+      (this.config.main_menus || []).forEach((m) => {
+        const q = this.getMainQty(m);
+        if (q > 0) parts.push(`${q}x ${this.shortName(m)}`);
+      });
+      (this.config.alacarte_menus || []).forEach((a) => {
+        const q = this.getAlacarteQty(a);
+        if (q > 0) parts.push(`${q}x ${this.shortName(a)}`);
+      });
+      (this.config.side_menus || []).forEach((s) => {
+        const q = this.getSideQty(s);
+        if (q > 0) parts.push(`+${q}x ${this.shortName(s)}`);
+      });
+      const customs = [];
+      if (this.totalMainQty > 0) {
+        (this.config.custom_options || []).forEach((co) => {
+          const q = this.getCustomQty(co);
+          if (q > 0) customs.push(q > 1 ? `${q}x ${this.shortName(co)}` : this.shortName(co));
+        });
+      }
+      if (this.form.custom_note.trim()) customs.push(this.form.custom_note.trim());
+      if (customs.length) parts.push(`[Custom: ${customs.join(', ')}]`);
+      return parts.join(' • ');
+    },
+
+    formatItemList(items) {
+      if (!Array.isArray(items) || !items.length) return '';
+      return items.map((it) => `${it.qty}x ${this.shortName(it.name)}`).join(', ');
+    },
+    hasCustom(o) {
+      return (
+        (o.custom_items && o.custom_items.length > 0) ||
+        (o.custom_options && o.custom_options.length > 0) ||
+        (o.custom_note && o.custom_note.trim() !== '')
+      );
+    },
+    formatCustomOrder(o) {
+      let arr = [];
+      if (Array.isArray(o.custom_items) && o.custom_items.length) {
+        arr = o.custom_items.map((ci) => (ci.qty > 1 ? `${ci.qty}x ${this.shortName(ci.name)}` : this.shortName(ci.name)));
+      } else if (Array.isArray(o.custom_options)) {
+        arr = [...o.custom_options];
+      }
+      if (o.custom_note && o.custom_note.trim()) arr.push(o.custom_note.trim());
+      return arr.join(', ');
+    },
+
+    async init() {
+      if (this._inited) return;
+      this._inited = true;
+      this.view = location.hash === '#admin' ? 'admin' : 'order';
+      window.addEventListener('hashchange', () => {
+        this.view = location.hash === '#admin' ? 'admin' : 'order';
+        this.onViewChange();
+      });
+      window.addEventListener('keydown', (e) => this.onKey(e));
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && this.isRealtimeActive) {
+          this.loadConfig();
+          if (this.view === 'admin' && this.authed) this.refreshAdmin(false, false);
+        }
+      });
+
+      await this.loadConfig();
+      try {
+        const auth = await this.api('/api/auth/me');
+        this.authed = Boolean(auth && auth.authenticated);
+      } catch {
+        this.authed = false;
+      }
+
+      this.loading = false;
+      if (this.view === 'admin' && this.authed) {
+        await this.refreshAdmin();
+      }
+      this.syncRealtime();
+    },
+
+    syncRealtime() {
+      this.connectSSE();
+      if (this.isRealtimeActive) {
+        if (!this.orderPollTimer) {
+          this.orderPollTimer = setInterval(() => {
+            if (this.view === 'order' && !document.hidden && this.isRealtimeActive) this.loadConfig();
+          }, 4000);
+        }
+        if (!this.adminPollTimer) {
+          this.adminPollTimer = setInterval(() => {
+            if (this.view === 'admin' && this.authed && !document.hidden && this.isRealtimeActive) {
+              this.refreshAdmin(false, false);
+            }
+          }, 6000);
+        }
+      } else {
+        if (this.orderPollTimer) {
+          clearInterval(this.orderPollTimer);
+          this.orderPollTimer = null;
+        }
+        if (this.adminPollTimer) {
+          clearInterval(this.adminPollTimer);
+          this.adminPollTimer = null;
+        }
+      }
+    },
+
+    disconnectSSE() {
+      if (this.sseSource) {
+        try {
+          this.sseSource.close();
+        } catch {
+          // ignore
+        }
+        this.sseSource = null;
+      }
+    },
+
+    connectSSE() {
+      if (typeof EventSource === 'undefined') return;
+      if (this.sseSource && this.sseSource.readyState !== 2) return;
+      try {
+        this.disconnectSSE();
+        const es = new EventSource(`${API_BASE}/api/events`, { withCredentials: true });
+        this.sseSource = es;
+        es.addEventListener('state', (ev) => {
+          try {
+            const c = JSON.parse(ev.data);
+            this.applyConfigState(c);
+            if (this.view === 'admin' && this.authed && !this.refreshing) {
+              this.refreshAdmin(false, false);
+            }
+          } catch {
+            // ignore
+          }
+        });
+      } catch {
+        // ignore
+      }
+    },
+
+    applyConfigState(c) {
+      if (!c || typeof c !== 'object') return;
+      c.alacarte_menus = c.alacarte_menus || [];
+      c.quota_alacartes = c.quota_alacartes || [];
+      c.custom_options = c.custom_options || [];
+      this.config = c;
+      Object.keys(this.form.main_qtys).forEach((k) => {
+        if (!c.main_menus.includes(k)) delete this.form.main_qtys[k];
+      });
+      Object.keys(this.form.alacarte_qtys).forEach((k) => {
+        if (!c.alacarte_menus.includes(k)) delete this.form.alacarte_qtys[k];
+      });
+      Object.keys(this.form.side_qtys).forEach((k) => {
+        if (!c.side_menus.includes(k)) delete this.form.side_qtys[k];
+      });
+      Object.keys(this.form.custom_qtys).forEach((k) => {
+        if (!c.custom_options.includes(k)) delete this.form.custom_qtys[k];
+      });
+      this.clampCustomQtys();
+      this.syncRealtime();
+    },
+
+    go(v) {
+      location.hash = v === 'admin' ? 'admin' : '';
+      this.view = v;
+      this.onViewChange();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    onViewChange() {
+      if (this.view === 'admin' && this.authed) this.refreshAdmin();
+      else if (this.view === 'order') this.loadConfig();
+    },
+
+    async api(path, opts = {}) {
+      const headers = Object.assign({ 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }, opts.headers || {});
+      const res = await fetch(
+        `${API_BASE}${path}`,
+        Object.assign({ cache: 'no-store', credentials: 'include' }, opts, { headers })
+      );
+      const isJSON = (res.headers.get('content-type') || '').includes('application/json');
+      if (!res.ok) {
+        const data = isJSON ? await res.json().catch(() => null) : null;
+        if (res.status === 401 && path !== '/api/login' && path !== '/api/auth/me' && this.authed) {
+          this.logout(true);
+        }
+        throw new Error((data && data.error) || `Terjadi kesalahan (${res.status})`);
+      }
+      return opts.raw ? res : isJSON ? res.json() : null;
+    },
+
+    notify(msg, type = 'success') {
+      clearTimeout(this.toast.timer);
+      this.toast.msg = msg;
+      this.toast.type = type;
+      this.toast.show = true;
+      this.toast.timer = setTimeout(() => {
+        this.toast.show = false;
+      }, 3500);
+    },
+
+    async loadConfig() {
+      try {
+        const c = await this.api('/api/config?_t=' + Date.now());
+        this.applyConfigState(c);
+      } catch (e) {
+        if (this.loading) this.notify('Gagal memuat data: ' + e.message, 'error');
+      }
+    },
+
+    async submitOrder() {
+      if (!this.form.name.trim()) return this.notify('Nama pemesan wajib diisi', 'error');
+      if (!this.form.floor.trim()) return this.notify('Info lantai wajib diisi', 'error');
+      const phoneClean = (this.form.phone || '').replace(/[^0-9+]/g, '');
+      const phoneDigits = phoneClean.replace(/\D/g, '');
+      if (phoneDigits.length < 8) return this.notify('Nomor HP wajib diisi dengan benar', 'error');
+
+      const main_menus = (this.config.main_menus || [])
+        .map((name) => ({ name, qty: this.getMainQty(name) }))
+        .filter((x) => x.qty > 0);
+      const alacarte_menus = (this.config.alacarte_menus || [])
+        .map((name) => ({ name, qty: this.getAlacarteQty(name) }))
+        .filter((x) => x.qty > 0);
+      const side_menus = (this.config.side_menus || [])
+        .map((name) => ({ name, qty: this.getSideQty(name) }))
+        .filter((x) => x.qty > 0);
+
+      if (!main_menus.length && !alacarte_menus.length && !side_menus.length) {
+        return this.notify('Pilih minimal 1 menu atau add-on terlebih dahulu', 'error');
+      }
+
+      const custom_items = main_menus.length
+        ? (this.config.custom_options || []).map((name) => ({ name, qty: this.getCustomQty(name) })).filter((x) => x.qty > 0)
+        : [];
+
+      const payload = {
+        name: this.toTitleCaseName(this.form.name),
+        floor: this.formatFloorInput(this.form.floor),
+        phone: phoneClean,
+        main_menus,
+        alacarte_menus,
+        side_menus,
+        custom_items,
+        custom_note: this.form.custom_note.trim(),
+        payment_method: this.form.payment_method,
+      };
+
+      this.submitting = true;
+      try {
+        const res = await this.api('/api/order', { method: 'POST', body: JSON.stringify(payload) });
+        this.notify(`Terima kasih, ${res.order.name}!`);
+        this.form = freshForm();
+      } catch (e) {
+        this.notify(e.message, 'error');
+      } finally {
+        this.submitting = false;
+        this.loadConfig();
+      }
+    },
+
+    keypad(k) {
+      this.loginError = '';
+      if (k === 'C') this.pinInput = '';
+      else if (k === '⌫') this.pinInput = this.pinInput.slice(0, -1);
+      else if (this.pinInput.length < 6) {
+        this.pinInput += k;
+        if (this.pinInput.length === 6) this.login();
+      }
+    },
+    onKey(e) {
+      if (this.view !== 'admin' || this.authed || this.loading) return;
+      if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+      if (/^\d$/.test(e.key)) this.keypad(e.key);
+      else if (e.key === 'Backspace') this.keypad('⌫');
+      else if (e.key === 'Escape') this.keypad('C');
+      else if (e.key === 'Enter' && this.pinInput.length === 6) this.login();
+    },
+    async login() {
+      if (this.loggingIn || this.pinInput.length !== 6) return;
+      this.loggingIn = true;
+      try {
+        await this.api('/api/login', { method: 'POST', body: JSON.stringify({ pin: this.pinInput }) });
+        this.authed = true;
+        this.pinInput = '';
+        await this.refreshAdmin();
+      } catch (e) {
+        this.loginError = e.message;
+        this.pinInput = '';
+        this.shake = true;
+        setTimeout(() => {
+          this.shake = false;
+        }, 450);
+      } finally {
+        this.loggingIn = false;
+      }
+    },
+    async logout(expired = false) {
+      this.authed = false;
+      this.pinInput = '';
+      this.orders = [];
+      this.summary = emptySummary();
+      try {
+        await fetch(`${API_BASE}/api/logout`, { method: 'POST', credentials: 'include' });
+      } catch {
+        // ignore
+      }
+      if (expired) this.notify('Sesi berakhir, silakan login ulang', 'error');
+    },
+
+    async refreshAdmin(manual = false, syncForm = true) {
+      if (!this.authed) return;
+      this.refreshing = true;
+      try {
+        const [orders, summary] = await Promise.all([this.api('/api/orders'), this.api('/api/summary')]);
+        this.orders = orders;
+        this.summary = summary;
+        await this.loadConfig();
+        this.admin.is_open = this.config.is_open;
+        if (syncForm) {
+          Object.assign(this.admin, {
+            global_quota: this.config.global_quota,
+            main_menus: toRows(this.config.main_menus),
+            alacarte_menus: this.toAlacarteRows(this.config.alacarte_menus),
+            side_menus: toRows(this.config.side_menus),
+            custom_options: toRows(this.config.custom_options),
+            qr_url: this.config.qr_url,
+            new_pin: '',
+          });
+          if (!this.admin.alacarte_menus.length) this.syncAdminAlacarte(false);
+        }
+        if (manual) this.notify('Data diperbarui');
+      } catch (e) {
+        if (this.authed) this.notify(e.message, 'error');
+      } finally {
+        this.refreshing = false;
+      }
+    },
+    addRow(key) {
+      this.admin[key].push({ id: ++rowId, value: '' });
+    },
+    adjustQuota(delta) {
+      this.admin.global_quota = Math.max(0, (+this.admin.global_quota || 0) + delta);
+      this.scheduleQuotaSave();
+    },
+    scheduleQuotaSave() {
+      clearTimeout(this.quotaTimer);
+      this.quotaSyncStatus = 'saving';
+      this.quotaTimer = setTimeout(() => this.saveQuotaNow(), 400);
+    },
+    async saveQuotaNow() {
+      clearTimeout(this.quotaTimer);
+      const q = Math.max(0, parseInt(this.admin.global_quota, 10) || 0);
+      this.admin.global_quota = q;
+      this.quotaSyncStatus = 'saving';
+      try {
+        await this.api('/api/config', { method: 'POST', body: JSON.stringify({ global_quota: q }) });
+        this.summary.quota = q;
+        this.summary.remaining = Math.max(0, q - (this.summary.total || 0));
+        this.config.global_quota = q;
+        this.config.remaining = this.summary.remaining;
+        this.syncRealtime();
+        this.quotaSyncStatus = 'saved';
+        setTimeout(() => {
+          if (this.quotaSyncStatus === 'saved') this.quotaSyncStatus = '';
+        }, 2000);
+      } catch (e) {
+        this.quotaSyncStatus = '';
+        this.notify(e.message, 'error');
+      }
+    },
+    async toggleOpen() {
+      const next = !this.admin.is_open;
+      this.togglingOpen = true;
+      this.admin.is_open = next;
+      try {
+        await this.api('/api/config', { method: 'POST', body: JSON.stringify({ is_open: next }) });
+        this.config.is_open = next;
+        this.summary.is_open = next;
+        this.syncRealtime();
+        this.notify(next ? 'Status: Buka' : 'Status: Tutup');
+      } catch (e) {
+        this.admin.is_open = !next;
+        this.notify(e.message, 'error');
+      } finally {
+        this.togglingOpen = false;
+      }
+    },
+    async saveConfig() {
+      this.syncAdminAlacarte(false);
+      const payload = {
+        global_quota: Math.max(0, parseInt(this.admin.global_quota, 10) || 0),
+        main_menus: this.admin.main_menus.map((i) => this.toTitleCaseMenu(i.value)).filter(Boolean),
+        alacarte_menus: this.admin.alacarte_menus.map((a) => this.formatMenuWithPrice(a.title, a.price)).filter(Boolean),
+        side_menus: this.admin.side_menus.map((i) => this.toTitleCaseMenu(i.value)).filter(Boolean),
+        custom_options: this.admin.custom_options.map((i) => this.toTitleCaseMenu(i.value)).filter(Boolean),
+        qr_url: this.admin.qr_url || '',
+      };
+      if (!payload.main_menus.length) return this.notify('Minimal 1 menu paket', 'error');
+      if (this.admin.new_pin) {
+        if (!/^\d{6}$/.test(this.admin.new_pin)) return this.notify('PIN baru harus 6 digit angka', 'error');
+        payload.admin_pin = this.admin.new_pin;
+      }
+      this.saving = true;
+      try {
+        const res = await this.api('/api/config', { method: 'POST', body: JSON.stringify(payload) });
+        this.notify(res.pin_changed ? 'Konfigurasi & PIN tersimpan' : 'Konfigurasi tersimpan');
+        await this.refreshAdmin();
+      } catch (e) {
+        this.notify(e.message, 'error');
+      } finally {
+        this.saving = false;
+      }
+    },
+    async resetOrders() {
+      this.confirmReset = false;
+      try {
+        await this.api('/api/orders', { method: 'DELETE' });
+        this.notify('Data pesanan direset');
+        await this.refreshAdmin(false, false);
+      } catch (e) {
+        this.notify(e.message, 'error');
+      }
+    },
+    editMenuOptions(cfgKey, extraKey) {
+      const base = (this.config && this.config[cfgKey]) || [];
+      const extra = (this.editOrder && this.editOrder[extraKey]) || [];
+      return [...base, ...extra];
+    },
+    openEditOrder(o) {
+      const toQtyState = (items, cfgList) => {
+        const map = {};
+        const extra = [];
+        (items || []).forEach((it) => {
+          if (!it || !it.name || it.qty <= 0) return;
+          map[it.name] = (map[it.name] || 0) + it.qty;
+          if (!(cfgList || []).includes(it.name) && !extra.includes(it.name)) extra.push(it.name);
+        });
+        return { map, extra };
+      };
+      const m = toQtyState(o.main_menus, this.config.main_menus);
+      const a = toQtyState(o.alacarte_menus, this.config.alacarte_menus);
+      const s = toQtyState(o.side_menus, this.config.side_menus);
+      const c = toQtyState(o.custom_items, this.config.custom_options);
+      this.editOrder = {
+        id: o.id,
+        name: o.name || '',
+        floor: o.floor || '',
+        phone: o.phone || '',
+        had_floor: Boolean(o.floor),
+        had_phone: Boolean(o.phone),
+        old_quota_used: o.quota_used || 0,
+        main_qtys: m.map,
+        extra_mains: m.extra,
+        alacarte_qtys: a.map,
+        extra_alacartes: a.extra,
+        side_qtys: s.map,
+        extra_sides: s.extra,
+        custom_qtys: c.map,
+        extra_customs: c.extra,
+        custom_note: o.custom_note || '',
+        payment_method: o.payment_method || 'cash',
+      };
+      this.editModal = true;
+    },
+    adjEditQty(groupKey, name, delta) {
+      if (!this.editOrder) return;
+      const map = this.editOrder[groupKey];
+      const next = Math.max(0, (map[name] || 0) + delta);
+      if (groupKey === 'custom_qtys') {
+        map[name] = Math.min(next, this.editTotalMainQty);
+      } else {
+        map[name] = next;
+      }
+      if (groupKey === 'main_qtys') {
+        const maxC = this.editTotalMainQty;
+        Object.keys(this.editOrder.custom_qtys).forEach((k) => {
+          if (this.editOrder.custom_qtys[k] > maxC) this.editOrder.custom_qtys[k] = maxC;
+        });
+      }
+    },
+    async saveEditOrder() {
+      if (!this.editOrder || this.editSaving) return;
+      const eo = this.editOrder;
+      if (!eo.name.trim()) return this.notify('Nama pemesan wajib diisi', 'error');
+      if (eo.had_floor && !eo.floor.trim()) return this.notify('Info lantai wajib diisi', 'error');
+      const phoneClean = (eo.phone || '').replace(/[^0-9+]/g, '');
+      if ((eo.had_phone || phoneClean) && phoneClean.replace(/\D/g, '').length < 8) {
+        return this.notify('Nomor HP minimal 8 digit', 'error');
+      }
+      const toList = (options, qtyMap) => options.map((name) => ({ name, qty: qtyMap[name] || 0 })).filter((x) => x.qty > 0);
+      const main_menus = toList(this.editMenuOptions('main_menus', 'extra_mains'), eo.main_qtys);
+      const alacarte_menus = toList(this.editMenuOptions('alacarte_menus', 'extra_alacartes'), eo.alacarte_qtys);
+      const side_menus = toList(this.editMenuOptions('side_menus', 'extra_sides'), eo.side_qtys);
+      if (!main_menus.length && !alacarte_menus.length && !side_menus.length) {
+        return this.notify('Minimal 1 menu atau add-on harus dipilih', 'error');
+      }
+      const custom_items = main_menus.length ? toList(this.editMenuOptions('custom_options', 'extra_customs'), eo.custom_qtys) : [];
+      const payload = {
+        name: this.toTitleCaseName(eo.name),
+        floor: this.formatFloorInput(eo.floor),
+        phone: phoneClean,
+        main_menus,
+        alacarte_menus,
+        side_menus,
+        custom_items,
+        custom_note: (eo.custom_note || '').trim(),
+        payment_method: eo.payment_method || 'cash',
+      };
+      this.editSaving = true;
+      try {
+        await this.api(`/api/orders/${eo.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+        this.editModal = false;
+        this.editOrder = null;
+        this.notify(`Pesanan #${String(eo.id).padStart(3, '0')} diperbarui`);
+        await this.refreshAdmin(false, false);
+      } catch (e) {
+        this.notify(e.message, 'error');
+      } finally {
+        this.editSaving = false;
+      }
+    },
+    askDeleteOrder(o) {
+      this.deleteTarget = o;
+    },
+    async confirmDeleteOrder() {
+      if (!this.deleteTarget || this.deletingOrder) return;
+      const target = this.deleteTarget;
+      this.deletingOrder = true;
+      try {
+        await this.api(`/api/orders/${target.id}`, { method: 'DELETE' });
+        this.deleteTarget = null;
+        const quotaMsg = target.quota_used > 0 ? ` (${target.quota_used} kuota dikembalikan)` : '';
+        this.notify(`Pesanan #${String(target.id).padStart(3, '0')} dihapus${quotaMsg}`);
+        await this.refreshAdmin(false, false);
+      } catch (e) {
+        this.notify(e.message, 'error');
+      } finally {
+        this.deletingOrder = false;
+      }
+    },
+    async exportExcel() {
+      this.exporting = true;
+      try {
+        const res = await this.api('/api/export/excel', { raw: true });
+        const blob = await res.blob();
+        const cd = res.headers.get('content-disposition') || '';
+        const name = (cd.match(/filename="?([^"]+)"?/) || [])[1] || 'mbg-orders.xlsx';
+        const url = URL.createObjectURL(blob);
+        const a = Object.assign(document.createElement('a'), { href: url, download: name });
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        this.notify('File Excel diunduh');
+      } catch (e) {
+        this.notify(e.message, 'error');
+      } finally {
+        this.exporting = false;
+      }
+    },
+    kitchenDishName(raw) {
+      const s = this.shortName(raw).replace(/^paket\s+/i, '').replace(/^lauk\s+/i, '').trim();
+      return s || this.shortName(raw);
+    },
+    extractPackageLaukComponent(rawPkg) {
+      let { body } = this.extractPrice(rawPkg || '');
+      const dashIdx = body.indexOf(' - ');
+      if (dashIdx > 0) body = body.slice(dashIdx + 3).trim();
+      if (!body.includes('+')) return '';
+      const nonLaukRe =
+        /^(nasi|sayur|tumis|capcay|sop|sup|bening|oseng|cah|urap|pecel|krupuk|kerupuk|emping|peyek|sambal|sambel|kuah|lalap|lalapan)\b/i;
+      const found = body
+        .split('+')
+        .map((p) => this.extractPrice(p).body.trim())
+        .find((p) => p && !nonLaukRe.test(p));
+      return found ? found.replace(/^lauk\s+/i, '').trim() : '';
+    },
+    rekapDapurText() {
+      const lines = ['*REKAP DAPUR MBG*', '📅 ' + this.orderDateLabel(), ''];
+      if (!this.orders || !this.orders.length) {
+        lines.push('_Belum ada pesanan masuk._');
+        return lines.join('\n');
+      }
+
+      const dishGroups = new Map();
+      const aliasToKey = new Map();
+
+      (this.config.main_menus || []).forEach((m) => {
+        const label = this.kitchenDishName(m);
+        const key = label.toLowerCase();
+        if (!dishGroups.has(key)) dishGroups.set(key, { label, paket: 0, laukSaja: 0 });
+        aliasToKey.set(key, key);
+        const innerLauk = this.extractPackageLaukComponent(m);
+        if (innerLauk) aliasToKey.set(innerLauk.toLowerCase(), key);
+      });
+
+      const resolveDishKey = (rawName) => {
+        const clean = this.kitchenDishName(rawName);
+        const low = clean.toLowerCase();
+        if (aliasToKey.has(low)) return aliasToKey.get(low);
+        for (const [k] of dishGroups.entries()) {
+          if (low === k || low.startsWith(k + ' ') || k.startsWith(low + ' ')) {
+            aliasToKey.set(low, k);
+            return k;
+          }
+        }
+        dishGroups.set(low, { label: clean, paket: 0, laukSaja: 0 });
+        aliasToKey.set(low, low);
+        return low;
+      };
+
+      let totalPaket = 0;
+      let extraNasi = 0;
+      let extraSayur = 0;
+      let tanpaNasi = 0;
+      let nasiSetengah = 0;
+      let tanpaSayur = 0;
+      let tanpaKrupuk = 0;
+
+      const nasiSetengahPeople = [];
+      const tanpaNasiPeople = [];
+      const tanpaSayurPeople = [];
+      const tanpaKrupukPeople = [];
+      const customNotesList = [];
+
+      const nasiRe = /^nasi\b/i;
+      const sayurRe = /^(sayur|tumis|capcay|sop|sup|bening|oseng|cah|urap|pecel|lalap|lalapan)\b/i;
+
+      const fmtPersonCustom = (order, customQty) => {
+        const who = this.buyerWAGLabel(order);
+        const mains = order.main_menus || [];
+        const userTotalPkg = mains.reduce((s, m) => s + m.qty, 0);
+        if (userTotalPkg <= 1 && customQty <= 1) return who;
+        if (customQty >= userTotalPkg && mains.length > 0) {
+          const pkgDesc = mains.map((m) => `${m.qty} ${this.shortName(m.name)}`).join(' & ');
+          return `${who} [${pkgDesc}]`;
+        }
+        if (mains.length === 1) {
+          return `${who} [${customQty} ${this.shortName(mains[0].name)}]`;
+        }
+        return `${who} [${customQty} Porsi]`;
+      };
+
+      [...this.orders].reverse().forEach((o) => {
+        (o.main_menus || []).forEach((m) => {
+          totalPaket += m.qty;
+          const k = resolveDishKey(m.name);
+          dishGroups.get(k).paket += m.qty;
+        });
+        (o.alacarte_menus || []).forEach((a) => {
+          const clean = this.shortName(a.name);
+          if (this.isQuotaAlacarte(a.name)) {
+            const k = resolveDishKey(a.name);
+            dishGroups.get(k).laukSaja += a.qty;
+          } else if (nasiRe.test(clean)) {
+            extraNasi += a.qty;
+          } else if (sayurRe.test(clean)) {
+            extraSayur += a.qty;
+          } else {
+            const k = resolveDishKey(a.name);
+            dishGroups.get(k).laukSaja += a.qty;
+          }
+        });
+
+        (o.custom_items || []).forEach((ci) => {
+          const cname = this.shortName(ci.name).toLowerCase();
+          if (cname.includes('tanpa nasi')) {
+            tanpaNasi += ci.qty;
+            tanpaNasiPeople.push(fmtPersonCustom(o, ci.qty));
+          } else if (cname.includes('nasi setengah') || cname.includes('setengah nasi')) {
+            nasiSetengah += ci.qty;
+            nasiSetengahPeople.push(fmtPersonCustom(o, ci.qty));
+          }
+          if (cname.includes('tanpa sayur') || cname.includes('tanpa tumis')) {
+            tanpaSayur += ci.qty;
+            tanpaSayurPeople.push(fmtPersonCustom(o, ci.qty));
+          }
+          if (cname.includes('tanpa kerupuk') || cname.includes('tanpa krupuk')) {
+            tanpaKrupuk += ci.qty;
+            tanpaKrupukPeople.push(fmtPersonCustom(o, ci.qty));
+          }
+        });
+
+        if (o.custom_note && o.custom_note.trim()) {
+          customNotesList.push(`• ${this.buyerWAGLabel(o)} : ${o.custom_note.trim()}`);
+        }
+      });
+
+      const sideMap = new Map();
+      const pcsRe = /^(.+?)\s+(\d+)\s*pcs$/i;
+      [...this.orders].reverse().forEach((o) => {
+        (o.side_menus || []).forEach((s) => {
+          const clean = this.shortName(s.name);
+          const pm = clean.match(pcsRe);
+          if (pm) {
+            const baseLabel = pm[1].replace(/^gorengan\s+/i, '').trim() || pm[1].trim();
+            const pcsPerUnit = parseInt(pm[2], 10) || 1;
+            const key = baseLabel.toLowerCase() + '|pcs';
+            if (!sideMap.has(key)) sideMap.set(key, { label: baseLabel, count: 0, unit: 'Pcs' });
+            sideMap.get(key).count += s.qty * pcsPerUnit;
+          } else {
+            const key = clean.toLowerCase() + '|porsi';
+            if (!sideMap.has(key)) sideMap.set(key, { label: clean, count: 0, unit: 'Porsi' });
+            sideMap.get(key).count += s.qty;
+          }
+        });
+      });
+
+      const topRows = [];
+      dishGroups.forEach((g) => {
+        const total = g.paket + g.laukSaja;
+        if (total <= 0) return;
+        let detail = '';
+        if (g.paket > 0 && g.laukSaja > 0) detail = ` (Rincian: ${g.paket} Paket + ${g.laukSaja} Lauk Saja)`;
+        else if (g.paket === 0 && g.laukSaja > 0) detail = ` (Rincian: ${g.laukSaja} Lauk Saja)`;
+        topRows.push({ label: g.label, val: `${total} Porsi${detail}` });
+      });
+      sideMap.forEach((s) => {
+        if (s.count > 0) topRows.push({ label: s.label, val: `${s.count} ${s.unit}` });
+      });
+
+      const nasiNormal = Math.max(0, totalPaket - tanpaNasi - nasiSetengah) + extraNasi;
+      const totalSayur = Math.max(0, totalPaket - tanpaSayur) + extraSayur;
+      const totalKrupuk = Math.max(0, totalPaket - tanpaKrupuk);
+
+      const bottomRows = [
+        { label: 'Total Paket', val: `${totalPaket} Paket` },
+        {
+          label: 'Nasi Normal',
+          val: `${nasiNormal} Porsi` + (extraNasi > 0 ? ` (Termasuk ${extraNasi} Nasi Ala Carte)` : ''),
+        },
+      ];
+      if (nasiSetengah > 0) {
+        bottomRows.push({ label: 'Nasi Setengah', val: `${nasiSetengah} Porsi (${nasiSetengahPeople.join(', ')})` });
+      }
+      if (tanpaNasi > 0) {
+        bottomRows.push({ label: 'Tanpa Nasi', val: `${tanpaNasi} Porsi (${tanpaNasiPeople.join(', ')})` });
+      }
+      bottomRows.push({ label: 'Total Sayur', val: `${totalSayur} Porsi` });
+      if (tanpaSayur > 0) {
+        bottomRows.push({ label: 'Tanpa Sayur', val: `${tanpaSayur} Porsi (${tanpaSayurPeople.join(', ')})` });
+      }
+      if (totalPaket > 0) {
+        bottomRows.push({ label: 'Total Krupuk', val: `${totalKrupuk} Bks` });
+      }
+      if (tanpaKrupuk > 0) {
+        bottomRows.push({ label: 'Tanpa Kerupuk', val: `${tanpaKrupuk} Paket (${tanpaKrupukPeople.join(', ')})` });
+      }
+
+      const allLabels = [...topRows.map((r) => r.label), ...bottomRows.map((r) => r.label)];
+      const maxLen = Math.max(...allLabels.map((l) => l.length), 13);
+
+      lines.push('```');
+      topRows.forEach((r) => {
+        lines.push(`${r.label.padEnd(maxLen, ' ')} : ${r.val}`);
+      });
+      lines.push('');
+      bottomRows.forEach((r) => {
+        lines.push(`${r.label.padEnd(maxLen, ' ')} : ${r.val}`);
+      });
+      lines.push('```');
+
+      if (customNotesList.length) {
+        lines.push('', '*Catatan Tambahan Pembeli:*', ...customNotesList);
+      }
+      return lines.join('\n');
+    },
+    rekapWAGText() {
+      const s = this.summary;
+      const lines = [`*LIST PESANAN MBG — ${this.orderDateLabel()}*`, `Slot Terisi: *${s.total} / ${s.quota}*`, ''];
+      if (!this.orders.length) {
+        lines.push('1. _Belum ada pesanan_');
+        return lines.join('\n');
+      }
+      const fmtWAGItems = (items) =>
+        (items || []).map((it) => (it.qty > 1 ? `${this.shortName(it.name)} (${it.qty})` : this.shortName(it.name)));
+
+      [...this.orders].reverse().forEach((o, i) => {
+        const parts = [...fmtWAGItems(o.main_menus), ...fmtWAGItems(o.alacarte_menus), ...fmtWAGItems(o.side_menus)];
+        const custs = [];
+        if (Array.isArray(o.custom_items) && o.custom_items.length) {
+          o.custom_items.forEach((ci) => custs.push(ci.qty > 1 ? `${this.shortName(ci.name)} ${ci.qty}` : this.shortName(ci.name)));
+        } else if (Array.isArray(o.custom_options) && o.custom_options.length) {
+          custs.push(...o.custom_options);
+        }
+        if (o.custom_note && o.custom_note.trim()) custs.push(o.custom_note.trim());
+        const custText = custs.length ? ` _(${custs.join(', ')})_` : '';
+        lines.push(`${i + 1}. ${this.buyerWAGLabel(o)} : ${parts.join(' + ')}${custText}`);
+      });
+      return lines.join('\n');
+    },
+    async copyTextToClipboard(text, successMsg) {
+      try {
+        if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text);
+        else {
+          const ta = Object.assign(document.createElement('textarea'), { value: text });
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          ta.remove();
+        }
+        this.notify(successMsg);
+      } catch {
+        this.notify('Gagal menyalin rekap', 'error');
+      }
+    },
+    copyRekapDapur() {
+      return this.copyTextToClipboard(this.rekapDapurText(), 'Rekap Dapur disalin ke clipboard!');
+    },
+    copyRekapWAG() {
+      return this.copyTextToClipboard(this.rekapWAGText(), 'List Pesanan WAG disalin ke clipboard!');
+    },
+    orderDateLabel() {
+      if (this.config && this.config.order_date_label) return this.config.order_date_label;
+      const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      const t = new Date();
+      t.setDate(t.getDate() + 1);
+      return `${days[t.getDay()]}, ${t.getDate()} ${months[t.getMonth()]} ${t.getFullYear()}`;
+    },
+    todayLabel() {
+      return new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    },
+    timeOf(ts) {
+      return (ts || '').slice(11, 16) || '-';
+    },
+  };
+}
