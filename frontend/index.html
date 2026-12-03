@@ -25,15 +25,15 @@
             surface: '#ffffff', 'surface-container-lowest': '#ffffff', 'surface-container-low': '#f8fafc',
             'surface-container': '#f1f5f9', 'surface-container-high': '#e2e8f0', 'surface-container-highest': '#cbd5e1',
             'on-surface': '#0f172a', 'on-surface-variant': '#475569', outline: '#64748b', 'outline-variant': '#cbd5e1',
-            primary: '#c2410c', 'on-primary': '#ffffff', 'primary-container': '#ea580c', 'on-primary-container': '#7c2d12',
+            primary: '#b53022', 'on-primary': '#ffffff', 'primary-container': '#c23b2b', 'on-primary-container': '#7f1d1d',
             secondary: '#b45309', tertiary: '#b91c1c', 'tertiary-container': '#f87171',
             error: '#b91c1c', 'error-container': '#fee2e2', 'on-error-container': '#7f1d1d',
           },
           fontFamily: { head: ['"Bricolage Grotesque"', 'sans-serif'], body: ['"Plus Jakarta Sans"', 'sans-serif'] },
           boxShadow: {
-            card: '0 10px 30px -8px rgba(138,68,22,0.10)',
-            lift: '0 12px 28px -6px rgba(234,88,12,0.18), 0 4px 12px -2px rgba(138,68,22,0.08)',
-            glow: '0 10px 24px -4px rgba(234,88,12,0.45)',
+            card: '0 4px 20px -4px rgba(15,23,42,0.06)',
+            lift: '0 12px 28px -6px rgba(194,59,43,0.16), 0 4px 12px -2px rgba(15,23,42,0.06)',
+            glow: '0 10px 24px -4px rgba(194,59,43,0.42)',
           },
         },
       },
@@ -50,7 +50,7 @@
       :class="view === 'admin' && authed ? 'max-w-[1400px]' : 'max-w-5xl'">
       <a href="#" @click.prevent="go('order')" class="flex items-center gap-2.5 min-w-0">
         <img src="./assets/logo.svg" alt="Logo MBG"
-          class="w-10 h-10 rounded-xl bg-white object-contain p-0.5 shadow-sm border border-orange-900/10 flex-shrink-0" />
+          class="w-10 h-10 rounded-xl bg-white object-contain p-0.5 shadow-sm border border-slate-200/80 flex-shrink-0" />
         <div class="flex flex-col min-w-0">
           <span class="font-head font-bold text-[16px] sm:text-[18px] leading-tight truncate">Pesan Masakan Tante</span>
           <span x-show="view === 'admin'" class="text-[11px] text-on-surface-variant font-medium truncate">Admin Kelola</span>
@@ -59,22 +59,22 @@
       <div class="flex items-center gap-2 flex-shrink-0">
         <div x-cloak x-show="!loading"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wider"
-          :class="config.is_open ? 'bg-orange-50/90 text-orange-900' : 'bg-red-50 text-red-800'">
+          :class="config.is_open ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'">
           <span class="relative flex h-2 w-2">
             <span x-show="config.is_open"
-              class="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-container opacity-75"></span>
+              class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75"></span>
             <span class="relative inline-flex rounded-full h-2 w-2"
-              :class="config.is_open ? 'bg-primary-container' : 'bg-red-500'"></span>
+              :class="config.is_open ? 'bg-emerald-500' : 'bg-red-500'"></span>
           </span>
           <span x-text="config.is_open ? 'Buka' : 'Tutup'"></span>
         </div>
         <button x-cloak x-show="view === 'order'" type="button" @click="go('admin')" title="Admin Kelola"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/60 hover:bg-white/90 border border-orange-900/10 text-on-surface-variant text-xs font-semibold transition">
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/60 hover:bg-white/90 border border-slate-200/80 text-on-surface-variant text-xs font-semibold transition">
           <span class="material-symbols-outlined text-[16px]">storefront</span>
           <span class="hidden sm:inline">Admin</span>
         </button>
         <button x-cloak x-show="view === 'admin'" type="button" @click="go('order')" title="Kembali ke Menu"
-          class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/60 hover:bg-white/90 border border-orange-900/10 text-on-surface-variant text-xs font-semibold transition">
+          class="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/60 hover:bg-white/90 border border-slate-200/80 text-on-surface-variant text-xs font-semibold transition">
           <span class="material-symbols-outlined text-[16px]">arrow_back</span>
           <span>Menu</span>
         </button>
@@ -129,7 +129,7 @@
               x-text="orderDateLabel()"></h1>
           </div>
           <span x-show="hasAnyMainOrAlacarte"
-            class="px-3 py-1 rounded-full bg-orange-50/90 border border-primary/20 text-primary text-xs font-bold whitespace-nowrap flex-shrink-0"
+            class="px-3 py-1 rounded-full bg-red-50/80 border border-primary/20 text-primary text-xs font-bold whitespace-nowrap flex-shrink-0"
             x-text="estimatedTotal > 0 ? formatIDR(estimatedTotal) : (totalSelectedCount + ' item')"></span>
         </div>
 
@@ -143,7 +143,7 @@
             </span>
             <span class="font-head font-bold text-on-surface-variant" x-text="orderQuotaPct + '%'"></span>
           </div>
-          <div class="h-2.5 w-full rounded-full bg-orange-900/10 overflow-hidden">
+          <div class="h-2.5 w-full rounded-full bg-slate-200/80 overflow-hidden">
             <div class="h-full rounded-full transition-all duration-500"
               :class="config.remaining <= 5 ? 'bg-red-500' : 'bg-gradient-to-r from-primary to-amber-500'"
               :style="'width: ' + orderQuotaPct + '%'"></div>
@@ -229,7 +229,7 @@
           <div class="space-y-2.5">
             <template x-for="m in config.main_menus" :key="'main-' + m">
               <div class="p-3.5 rounded-2xl border transition-all"
-                :class="getMainQty(m) > 0 ? 'bg-orange-50/75 border-primary-container shadow-lift' : 'bg-surface-container-lowest border-orange-900/10 hover:bg-surface-container-low/50'">
+                :class="getMainQty(m) > 0 ? 'bg-red-50/70 border-primary-container shadow-lift' : 'bg-surface-container-lowest border-slate-200/80 hover:bg-surface-container-low/50'">
                 <div class="flex items-center justify-between gap-3">
                   <div class="flex-1 min-w-0 cursor-pointer" @click="incMain(m)">
                     <div class="flex items-center flex-wrap gap-1.5">
@@ -246,8 +246,8 @@
                   <div class="flex-shrink-0">
                     <button x-show="getMainQty(m) === 0" type="button" @click="incMain(m)"
                       :disabled="totalQuotaSelected >= config.remaining"
-                      class="px-3.5 py-2 rounded-full bg-white border border-orange-900/15 font-head font-semibold text-xs shadow-sm flex items-center gap-1 transition active:scale-95"
-                      :class="totalQuotaSelected >= config.remaining ? 'text-stone-400 cursor-not-allowed opacity-60' : 'text-primary hover:bg-orange-50'">
+                      class="px-3.5 py-2 rounded-full bg-white border border-slate-200 font-head font-semibold text-xs shadow-sm flex items-center gap-1 transition active:scale-95"
+                      :class="totalQuotaSelected >= config.remaining ? 'text-stone-400 cursor-not-allowed opacity-60' : 'text-primary hover:bg-red-50/70'">
                       <span class="material-symbols-outlined text-[16px]">add</span>
                       <span>Tambah</span>
                     </button>
@@ -289,7 +289,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <template x-for="a in config.alacarte_menus" :key="'ala-' + a">
               <div class="p-3 rounded-2xl border flex items-center justify-between gap-2 transition-all"
-                :class="getAlacarteQty(a) > 0 ? 'bg-amber-50/75 border-secondary/60 shadow-sm' : 'bg-surface-container-lowest border-orange-900/10 hover:bg-surface-container-low/50'">
+                :class="getAlacarteQty(a) > 0 ? 'bg-amber-50/75 border-secondary/60 shadow-sm' : 'bg-surface-container-lowest border-slate-200/80 hover:bg-surface-container-low/50'">
                 <div class="min-w-0 flex-1 cursor-pointer" @click="incAlacarte(a)">
                   <div class="flex items-center flex-wrap gap-1">
                     <p class="text-sm font-semibold leading-snug text-on-surface" x-text="menuParts(a).title"></p>
@@ -305,7 +305,7 @@
                 <div class="flex-shrink-0">
                   <button x-show="getAlacarteQty(a) === 0" type="button" @click="incAlacarte(a)"
                     :disabled="isQuotaAlacarte(a) && totalQuotaSelected >= config.remaining"
-                    class="px-3 py-1.5 rounded-full bg-white border border-orange-900/15 font-head font-semibold text-xs shadow-sm flex items-center gap-0.5 transition active:scale-95"
+                    class="px-3 py-1.5 rounded-full bg-white border border-slate-200 font-head font-semibold text-xs shadow-sm flex items-center gap-0.5 transition active:scale-95"
                     :class="(isQuotaAlacarte(a) && totalQuotaSelected >= config.remaining) ? 'text-stone-400 cursor-not-allowed opacity-60' : 'text-secondary hover:bg-amber-50'">
                     <span class="material-symbols-outlined text-[15px]">add</span>
                     <span>Tambah</span>
@@ -342,7 +342,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <template x-for="s in config.side_menus" :key="'side-' + s">
               <div class="p-3 rounded-2xl border flex items-center justify-between gap-2 transition-all"
-                :class="getSideQty(s) > 0 ? 'bg-orange-50/75 border-primary-container shadow-sm' : 'bg-surface-container-lowest border-orange-900/10 hover:bg-surface-container-low/50'">
+                :class="getSideQty(s) > 0 ? 'bg-red-50/70 border-primary-container shadow-sm' : 'bg-surface-container-lowest border-slate-200/80 hover:bg-surface-container-low/50'">
                 <div class="min-w-0 flex-1 cursor-pointer" @click="incSide(s)">
                   <p class="text-sm font-semibold leading-snug text-on-surface" x-text="menuParts(s).title"></p>
                   <p x-show="menuParts(s).desc" class="text-[11px] text-on-surface-variant leading-tight mt-0.5"
@@ -353,7 +353,7 @@
 
                 <div class="flex-shrink-0">
                   <button x-show="getSideQty(s) === 0" type="button" @click="incSide(s)"
-                    class="px-3 py-1.5 rounded-full bg-white hover:bg-orange-50 border border-orange-900/15 text-primary font-head font-semibold text-xs shadow-sm flex items-center gap-0.5 transition active:scale-95">
+                    class="px-3 py-1.5 rounded-full bg-white hover:bg-red-50/70 border border-slate-200 text-primary font-head font-semibold text-xs shadow-sm flex items-center gap-0.5 transition active:scale-95">
                     <span class="material-symbols-outlined text-[15px]">add</span>
                     <span>Tambah</span>
                   </button>
@@ -383,7 +383,7 @@
     <section x-cloak x-show="!loading && view === 'admin' && !authed" class="max-w-sm mx-auto">
       <div class="glass rounded-[2rem] shadow-card p-6 sm:p-8 flex flex-col items-center text-center">
         <div class="relative mb-4">
-          <div class="w-20 h-20 rounded-full bg-orange-50/90 flex items-center justify-center">
+          <div class="w-20 h-20 rounded-full bg-red-50/80 flex items-center justify-center">
             <span class="material-symbols-outlined text-primary text-[36px]">shield_lock</span>
           </div>
           <div class="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-primary border-4 border-white flex items-center justify-center">
@@ -396,7 +396,7 @@
         <div class="flex gap-2 sm:gap-2.5 my-6" :class="shake && 'animate-[shake_.4s]'">
           <template x-for="i in 6" :key="i">
             <div class="w-11 h-12 rounded-xl flex items-center justify-center transition-all"
-              :class="pinInput.length === i - 1 ? 'bg-orange-50/90 ring-2 ring-primary-container/40' : 'bg-surface-container-low'">
+              :class="pinInput.length === i - 1 ? 'bg-red-50/80 ring-2 ring-primary-container/40' : 'bg-surface-container-low'">
               <span x-show="pinInput.length >= i" class="w-3.5 h-3.5 rounded-full bg-primary"></span>
               <span x-show="pinInput.length === i - 1" class="w-0.5 h-5 bg-primary animate-pulse"></span>
             </div>
@@ -446,13 +446,13 @@
             <h3 class="font-head font-semibold text-[19px] flex items-center gap-2">
               <span class="material-symbols-outlined text-primary">toggle_on</span> Kontrol Operasional
             </h3>
-            <span class="text-[10px] font-bold tracking-wider px-2 py-1 rounded-full bg-orange-50/90 text-orange-900">REAL-TIME</span>
+            <span class="text-[10px] font-bold tracking-wider px-2 py-1 rounded-full bg-red-50/80 text-primary">REAL-TIME</span>
           </div>
 
           <div class="glass rounded-3xl shadow-card p-5 flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
               <span class="w-3 h-3 rounded-full ring-4"
-                :class="admin.is_open ? 'bg-primary-container ring-orange-100' : 'bg-red-500 ring-red-100'"></span>
+                :class="admin.is_open ? 'bg-primary-container ring-red-100' : 'bg-red-500 ring-red-100'"></span>
               <div>
                 <p class="font-semibold" x-text="admin.is_open ? 'Status: Buka' : 'Status: Tutup'"></p>
                 <p class="text-xs text-on-surface-variant"
@@ -475,7 +475,7 @@
                   <span x-show="quotaSyncStatus === 'saving'"
                     class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">Menyimpan…</span>
                   <span x-show="quotaSyncStatus === 'saved'" x-transition.opacity
-                    class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-50/90 text-orange-800">Tersimpan ✔</span>
+                    class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-50/80 text-primary">Tersimpan ✔</span>
                 </div>
                 <p class="text-xs text-on-surface-variant">Kuota global bersama • Otomatis tersimpan saat diubah</p>
               </div>
@@ -549,7 +549,7 @@
                 </div>
               </template>
               <button type="button" @click="addRow('main_menus')"
-                class="w-full py-2.5 rounded-xl border-2 border-dashed border-orange-900/15 text-sm font-semibold text-on-surface-variant hover:border-primary-container hover:text-primary transition flex items-center justify-center gap-1">
+                class="w-full py-2.5 rounded-xl border-2 border-dashed border-slate-200 text-sm font-semibold text-on-surface-variant hover:border-primary-container hover:text-primary transition flex items-center justify-center gap-1">
                 <span class="material-symbols-outlined text-[18px]">add</span> Tambah Menu Paket
               </button>
             </div>
@@ -579,7 +579,7 @@
                         :class="al.category === 'Lauk' ? 'bg-amber-50 text-amber-800' : 'bg-stone-100/80 text-on-surface-variant'"
                         x-text="al.category === 'Lauk' ? 'Lauk • Pakai kuota' : al.category"></span>
                     </div>
-                    <div class="flex items-center gap-1.5 bg-surface-container-low rounded-xl px-2.5 py-1.5 border border-orange-900/10 focus-within:border-primary focus-within:bg-white transition flex-shrink-0">
+                    <div class="flex items-center gap-1.5 bg-surface-container-low rounded-xl px-2.5 py-1.5 border border-slate-200/80 focus-within:border-primary focus-within:bg-white transition flex-shrink-0">
                       <span class="text-xs font-bold text-on-surface-variant">Rp</span>
                       <input type="number" inputmode="numeric" min="0" step="500"
                         x-model.number="al.price" @blur="al.price = Math.max(0, parseInt(al.price, 10) || 0)"
@@ -622,7 +622,7 @@
                   </div>
                 </template>
                 <button type="button" @click="addRow(group.key)"
-                  class="w-full py-2.5 rounded-xl border-2 border-dashed border-orange-900/15 text-sm font-semibold text-on-surface-variant hover:border-primary-container hover:text-primary transition flex items-center justify-center gap-1">
+                  class="w-full py-2.5 rounded-xl border-2 border-dashed border-slate-200 text-sm font-semibold text-on-surface-variant hover:border-primary-container hover:text-primary transition flex items-center justify-center gap-1">
                   <span class="material-symbols-outlined text-[18px]">add</span> Tambah <span x-text="group.label"></span>
                 </button>
               </div>
@@ -645,7 +645,7 @@
 
         <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
           <div class="glass rounded-2xl shadow-card p-4">
-            <div class="w-9 h-9 rounded-xl bg-orange-50/90 text-primary flex items-center justify-center mb-2"><span
+            <div class="w-9 h-9 rounded-xl bg-red-50/80 text-primary flex items-center justify-center mb-2"><span
                 class="material-symbols-outlined">shopping_cart</span></div>
             <p class="font-head font-bold text-[26px] leading-none"><span x-text="summary.total"></span> <span
                 class="text-xs font-body font-medium text-on-surface-variant">slot</span></p>
@@ -653,7 +653,7 @@
                 x-text="summary.order_count || 0"></span> pemesan)</p>
           </div>
           <div x-show="summary.total_revenue > 0" class="glass rounded-2xl shadow-card p-4">
-            <div class="w-9 h-9 rounded-xl bg-orange-50/90 text-primary flex items-center justify-center mb-2"><span
+            <div class="w-9 h-9 rounded-xl bg-red-50/80 text-primary flex items-center justify-center mb-2"><span
                 class="material-symbols-outlined">payments</span></div>
             <p class="font-head font-bold text-[20px] sm:text-[22px] leading-tight text-primary"
               x-text="formatIDR(summary.total_revenue)"></p>
@@ -678,7 +678,7 @@
                 x-text="shortName(a.name)"></span>: <span x-text="a.count"></span></span>
           </template>
           <template x-for="s in summary.by_side_menu.filter(x => x.count)" :key="'s-' + s.name">
-            <span class="px-3 py-1.5 rounded-full bg-orange-50/90 text-orange-900 font-semibold">+<span
+            <span class="px-3 py-1.5 rounded-full bg-red-50/80 text-primary font-semibold">+<span
                 x-text="shortName(s.name)"></span>: <span x-text="s.count"></span></span>
           </template>
           <template x-for="c in (summary.by_custom_option || []).filter(x => x.count)" :key="'c-' + c.name">
@@ -697,7 +697,7 @@
             <span class="material-symbols-outlined text-[20px]">format_list_numbered</span> Salin List WAG
           </button>
           <button type="button" @click="exportExcel()" :disabled="exporting"
-            class="py-3.5 px-4 rounded-2xl bg-white border border-orange-900/15 font-semibold shadow-card hover:bg-surface-container-low active:scale-[.98] transition flex items-center justify-center gap-2 text-sm">
+            class="py-3.5 px-4 rounded-2xl bg-white border border-slate-200 font-semibold shadow-card hover:bg-surface-container-low active:scale-[.98] transition flex items-center justify-center gap-2 text-sm">
             <span class="material-symbols-outlined text-[20px]">download</span> <span
               x-text="exporting ? 'Menyiapkan…' : 'Export Excel'"></span>
           </button>
@@ -725,7 +725,7 @@
                     <span class="text-primary font-bold" x-text="'#' + String(o.id).padStart(3,'0')"></span>
                     <span class="font-semibold truncate" x-text="o.name"></span>
                     <span x-show="o.floor"
-                      class="px-2 py-0.5 rounded-full bg-orange-100/80 text-primary text-[11px] font-bold"
+                      class="px-2 py-0.5 rounded-full bg-red-100/80 text-primary text-[11px] font-bold"
                       x-text="o.floor"></span>
                   </div>
                   <span class="text-xs font-semibold text-on-surface-variant flex-shrink-0"
@@ -753,9 +753,9 @@
                   <span class="material-symbols-outlined text-[14px]">tune</span>
                   <span x-text="formatCustomOrder(o)"></span>
                 </div>
-                <div class="flex items-center justify-end gap-2 pt-1.5 border-t border-orange-900/10">
+                <div class="flex items-center justify-end gap-2 pt-1.5 border-t border-slate-200/80">
                   <button type="button" @click="openEditOrder(o)"
-                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-orange-50/90 text-primary hover:bg-orange-100 text-xs font-semibold transition">
+                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-red-50/80 text-primary hover:bg-red-100/80 text-xs font-semibold transition">
                     <span class="material-symbols-outlined text-[15px]">edit</span> Edit
                   </button>
                   <button type="button" @click="askDeleteOrder(o)"
@@ -787,14 +787,14 @@
               </thead>
               <tbody>
                 <template x-for="o in orders" :key="'t-' + o.id">
-                  <tr class="border-t border-orange-900/10 hover:bg-surface-container-low/60 align-top">
+                  <tr class="border-t border-slate-200/80 hover:bg-surface-container-low/60 align-top">
                     <td class="py-3 px-2 font-bold text-primary whitespace-nowrap"
                       x-text="String(o.id).padStart(3,'0')"></td>
                     <td class="py-3 px-2 text-on-surface-variant whitespace-nowrap" x-text="timeOf(o.timestamp)"></td>
                     <td class="py-3 px-2.5 font-semibold" x-text="o.name"></td>
                     <td class="py-3 px-2 whitespace-nowrap">
                       <span x-show="o.floor"
-                        class="px-2 py-0.5 rounded-full bg-orange-50/90 text-primary text-xs font-semibold"
+                        class="px-2 py-0.5 rounded-full bg-red-50/80 text-primary text-xs font-semibold"
                         x-text="o.floor"></span>
                       <span x-show="!o.floor" class="text-on-surface-variant">-</span>
                     </td>
@@ -817,7 +817,7 @@
                     <td class="py-3 px-2 whitespace-nowrap text-right">
                       <div class="inline-flex items-center justify-end gap-1">
                         <button type="button" @click="openEditOrder(o)" title="Edit Pesanan"
-                          class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-orange-50/90 text-primary hover:bg-orange-100 text-xs font-semibold transition">
+                          class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-red-50/80 text-primary hover:bg-red-100/80 text-xs font-semibold transition">
                           <span class="material-symbols-outlined text-[14px]">edit</span>
                           <span>Edit</span>
                         </button>
@@ -859,7 +859,7 @@
               :class="showAdvanced && 'rotate-180'">expand_more</span>
           </button>
 
-          <div x-show="showAdvanced" x-transition class="px-5 pb-5 pt-3 border-t border-orange-900/10 space-y-4">
+          <div x-show="showAdvanced" x-transition class="px-5 pb-5 pt-3 border-t border-slate-200/80 space-y-4">
             <div class="max-w-sm space-y-2">
               <label class="text-sm font-semibold flex items-center gap-1.5">
                 <span class="material-symbols-outlined text-[18px] text-primary">password</span> Ganti PIN Admin Baru
@@ -933,9 +933,9 @@
       @click="if (!editSaving) editModal = false"></div>
     <div x-show="editModal && editOrder" x-transition
       class="relative w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
-      <div class="px-5 py-4 border-b border-orange-900/10 flex items-center justify-between gap-3">
+      <div class="px-5 py-4 border-b border-slate-200/80 flex items-center justify-between gap-3">
         <div class="flex items-center gap-2.5">
-          <span class="px-2.5 py-1 rounded-xl bg-orange-50/90 text-primary font-head font-bold text-sm"
+          <span class="px-2.5 py-1 rounded-xl bg-red-50/80 text-primary font-head font-bold text-sm"
             x-text="editOrder ? '#' + String(editOrder.id).padStart(3,'0') : ''"></span>
           <div>
             <h4 class="font-head font-semibold text-base">Edit Pesanan</h4>
@@ -976,12 +976,12 @@
           <div class="space-y-2">
             <template x-for="m in editMenuOptions('main_menus', 'extra_mains')" :key="'em-' + m">
               <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border"
-                :class="(editOrder.main_qtys[m] || 0) > 0 ? 'bg-orange-50/75 border-primary-container' : 'bg-surface-container-low border-transparent'">
+                :class="(editOrder.main_qtys[m] || 0) > 0 ? 'bg-red-50/70 border-primary-container' : 'bg-surface-container-low border-transparent'">
                 <div class="min-w-0">
                   <p class="text-sm font-semibold truncate" x-text="shortName(m)"></p>
                   <p class="text-xs text-primary font-semibold" x-text="menuParts(m).priceLabel || 'Paket'"></p>
                 </div>
-                <div class="flex items-center gap-2 bg-white px-2 py-1 rounded-full border border-orange-900/10">
+                <div class="flex items-center gap-2 bg-white px-2 py-1 rounded-full border border-slate-200/80">
                   <button type="button" @click="adjEditQty('main_qtys', m, -1)"
                     class="w-7 h-7 rounded-full bg-surface-container flex items-center justify-center">
                     <span class="material-symbols-outlined text-[15px]">remove</span>
@@ -1009,7 +1009,7 @@
                   <p class="text-xs text-secondary font-semibold"
                     x-text="(menuParts(a).priceLabel || '') + (isQuotaAlacarte(a) ? ' • Pakai kuota' : ' • Non-kuota')"></p>
                 </div>
-                <div class="flex items-center gap-2 bg-white px-2 py-1 rounded-full border border-orange-900/10">
+                <div class="flex items-center gap-2 bg-white px-2 py-1 rounded-full border border-slate-200/80">
                   <button type="button" @click="adjEditQty('alacarte_qtys', a, -1)"
                     class="w-7 h-7 rounded-full bg-surface-container flex items-center justify-center">
                     <span class="material-symbols-outlined text-[15px]">remove</span>
@@ -1031,12 +1031,12 @@
           <div class="space-y-2">
             <template x-for="s in editMenuOptions('side_menus', 'extra_sides')" :key="'es-' + s">
               <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border"
-                :class="(editOrder.side_qtys[s] || 0) > 0 ? 'bg-orange-50/75 border-primary-container' : 'bg-surface-container-low border-transparent'">
+                :class="(editOrder.side_qtys[s] || 0) > 0 ? 'bg-red-50/70 border-primary-container' : 'bg-surface-container-low border-transparent'">
                 <div class="min-w-0">
                   <p class="text-sm font-semibold truncate" x-text="shortName(s)"></p>
                   <p class="text-xs text-primary font-semibold" x-text="menuParts(s).priceLabel || 'Add-on'"></p>
                 </div>
-                <div class="flex items-center gap-2 bg-white px-2 py-1 rounded-full border border-orange-900/10">
+                <div class="flex items-center gap-2 bg-white px-2 py-1 rounded-full border border-slate-200/80">
                   <button type="button" @click="adjEditQty('side_qtys', s, -1)"
                     class="w-7 h-7 rounded-full bg-surface-container flex items-center justify-center">
                     <span class="material-symbols-outlined text-[15px]">remove</span>
@@ -1064,7 +1064,7 @@
                   <p class="text-sm font-semibold truncate" x-text="shortName(co)"></p>
                   <p class="text-xs text-amber-800" x-text="customPriceHint(co)"></p>
                 </div>
-                <div class="flex items-center gap-2 bg-white px-2 py-1 rounded-full border border-orange-900/10">
+                <div class="flex items-center gap-2 bg-white px-2 py-1 rounded-full border border-slate-200/80">
                   <button type="button" @click="adjEditQty('custom_qtys', co, -1)"
                     class="w-7 h-7 rounded-full bg-surface-container flex items-center justify-center">
                     <span class="material-symbols-outlined text-[15px]">remove</span>
@@ -1088,14 +1088,14 @@
         </div>
       </form>
 
-      <div class="px-5 py-4 border-t border-orange-900/10 bg-surface-container-low/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="px-5 py-4 border-t border-slate-200/80 bg-surface-container-low/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <p class="text-xs text-on-surface-variant">Total Tagihan • Slot Kuota: <b x-text="editTotalQuotaSelected"></b></p>
           <p class="font-head font-bold text-lg text-primary" x-text="formatIDR(editEstimatedTotal)"></p>
         </div>
         <div class="grid grid-cols-2 sm:flex gap-2">
           <button type="button" @click="editModal = false" :disabled="editSaving"
-            class="px-5 py-2.5 rounded-full bg-white border border-orange-900/15 font-semibold text-sm">Batal</button>
+            class="px-5 py-2.5 rounded-full bg-white border border-slate-200 font-semibold text-sm">Batal</button>
           <button type="button" @click="saveEditOrder()" :disabled="editSaving"
             class="btn-primary px-6 py-2.5 rounded-full font-head font-semibold text-sm shadow">
             <span x-text="editSaving ? 'Menyimpan…' : 'Simpan Perubahan'"></span>
@@ -1135,7 +1135,7 @@
     @click.self="checkoutOpen = false" @keydown.escape.window="checkoutOpen = false">
     <div
       class="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 max-h-[90vh] flex flex-col overflow-hidden">
-      <div class="px-5 py-4 border-b border-orange-900/10 flex items-center justify-between gap-3">
+      <div class="px-5 py-4 border-b border-slate-200/80 flex items-center justify-between gap-3">
         <div>
           <h3 class="font-head font-bold text-lg">Konfirmasi Pesanan</h3>
           <p class="text-xs text-on-surface-variant" x-text="orderDateLabel()"></p>
@@ -1148,7 +1148,7 @@
 
       <form id="checkout-form" @submit.prevent="submitOrder()" class="p-5 overflow-y-auto space-y-5 flex-1">
         <!-- Ringkasan Pesanan -->
-        <div class="p-3.5 rounded-2xl bg-surface-container-low/80 border border-orange-900/10 space-y-1.5 text-xs">
+        <div class="p-3.5 rounded-2xl bg-surface-container-low/80 border border-slate-200/80 space-y-1.5 text-xs">
           <div class="flex items-center justify-between font-semibold text-on-surface">
             <span>Ringkasan Pesanan (<span x-text="totalSelectedCount"></span> item)</span>
             <span x-show="estimatedTotal > 0" class="text-sm font-head font-bold text-primary"
@@ -1179,11 +1179,11 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <template x-for="co in config.custom_options" :key="'co-' + co">
               <div class="p-2.5 rounded-2xl border flex items-center justify-between gap-2 transition-all"
-                :class="getCustomQty(co) > 0 ? 'bg-amber-50/90 border-amber-400 shadow-sm' : 'bg-white border-orange-900/10 hover:bg-surface-container-low/50'">
+                :class="getCustomQty(co) > 0 ? 'bg-amber-50/90 border-amber-400 shadow-sm' : 'bg-white border-slate-200/80 hover:bg-surface-container-low/50'">
                 <div class="min-w-0 flex-1 cursor-pointer" @click="tapCustom(co)">
                   <p class="text-xs sm:text-sm font-semibold text-on-surface leading-snug" x-text="menuParts(co).title"></p>
                   <p class="text-[11px] font-semibold mt-0.5"
-                    :class="menuParts(co).priceNum < 0 ? 'text-orange-800' : (menuParts(co).priceNum > 0 ? 'text-amber-800' : 'text-on-surface-variant')"
+                    :class="menuParts(co).priceNum < 0 ? 'text-primary' : (menuParts(co).priceNum > 0 ? 'text-amber-800' : 'text-on-surface-variant')"
                     x-text="customPriceHint(co)"></p>
                 </div>
 
@@ -1197,7 +1197,7 @@
                 </template>
                 <template x-if="totalMainQty > 1">
                   <div
-                    class="flex items-center gap-1 bg-white px-1.5 py-1 rounded-full shadow-sm border border-orange-900/10 flex-shrink-0">
+                    class="flex items-center gap-1 bg-white px-1.5 py-1 rounded-full shadow-sm border border-slate-200/80 flex-shrink-0">
                     <button type="button" @click="decCustom(co)" :disabled="getCustomQty(co) <= 0"
                       class="w-6 h-6 rounded-full flex items-center justify-center transition"
                       :class="getCustomQty(co) > 0 ? 'bg-surface-container text-on-surface' : 'bg-stone-100/80 text-stone-300 cursor-not-allowed'">
@@ -1255,7 +1255,7 @@
         </div>
       </form>
 
-      <div class="px-5 py-4 border-t border-orange-900/10 bg-surface-container-low/50 flex items-center justify-between gap-3 pb-safe">
+      <div class="px-5 py-4 border-t border-slate-200/80 bg-surface-container-low/50 flex items-center justify-between gap-3 pb-safe">
         <div class="min-w-0">
           <p class="text-[11px] text-on-surface-variant">Total Tagihan</p>
           <p class="font-head font-bold text-lg text-primary truncate"
