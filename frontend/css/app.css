@@ -76,8 +76,8 @@ label,
 .field:focus {
   outline: none;
   background: #ffffff;
-  border-color: rgba(194, 59, 43, 0.55);
-  box-shadow: 0 0 0 4px rgba(194, 59, 43, 0.12);
+  border-color: rgba(77, 124, 15, 0.55);
+  box-shadow: 0 0 0 4px rgba(77, 124, 15, 0.12);
 }
 
 .field::placeholder {
@@ -86,13 +86,13 @@ label,
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #c23b2b, #9f2419);
+  background: linear-gradient(135deg, #4d7c0f, #3f6212);
   color: #fff;
   transition: all 0.18s ease;
 }
 
 .btn-primary:hover:not(:disabled) {
-  box-shadow: 0 10px 24px -6px rgba(194, 59, 43, 0.42);
+  box-shadow: 0 10px 24px -6px rgba(77, 124, 15, 0.40);
   filter: brightness(1.03);
 }
 
@@ -113,12 +113,12 @@ label,
 }
 
 .key:hover {
-  background: rgba(254, 226, 226, 0.5);
+  background: rgba(236, 252, 203, 0.6);
 }
 
 .key:active {
   transform: scale(0.95);
-  background: rgba(254, 202, 202, 0.7);
+  background: rgba(217, 249, 157, 0.75);
 }
 
 ::-webkit-scrollbar {
@@ -127,7 +127,7 @@ label,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(181, 48, 34, 0.22);
+  background: rgba(63, 98, 18, 0.22);
   border-radius: 9999px;
 }
 
