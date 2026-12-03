@@ -139,7 +139,6 @@ app.post('/api/order', orderLimiter, async (req, res) => {
     const payment_method = body.payment_method === 'qris' ? 'qris' : 'cash';
 
     if (!name) return res.status(400).json({ error: 'Nama pemesan wajib diisi' });
-    if (!floor) return res.status(400).json({ error: 'Info lantai wajib diisi' });
     if (phone.replace(/\D/g, '').length < 8) {
       return res.status(400).json({ error: 'Nomor HP wajib diisi dengan benar (minimal 8 digit)' });
     }

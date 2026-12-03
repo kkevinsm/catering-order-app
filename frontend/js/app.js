@@ -667,7 +667,6 @@ function app() {
 
     async submitOrder() {
       if (!this.form.name.trim()) return this.notify('Nama pemesan wajib diisi', 'error');
-      if (!this.form.floor.trim()) return this.notify('Info lantai wajib diisi', 'error');
       const phoneClean = (this.form.phone || '').replace(/[^0-9+]/g, '');
       const phoneDigits = phoneClean.replace(/\D/g, '');
       if (phoneDigits.length < 8) return this.notify('Nomor HP wajib diisi dengan benar', 'error');

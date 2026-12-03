@@ -6,7 +6,7 @@
   <meta name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#fbf4ec" />
-  <title>MBG Ordering System — Makanan Beraneka Gizi</title>
+  <title>Pesan Masakan Tante</title>
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -52,9 +52,8 @@
         <img src="./assets/logo.svg" alt="Logo MBG"
           class="w-10 h-10 rounded-xl bg-white object-contain p-0.5 shadow-sm border border-orange-900/10 flex-shrink-0" />
         <div class="flex flex-col min-w-0">
-          <span class="font-head font-bold text-[16px] sm:text-[18px] leading-tight truncate">MBG Ordering System</span>
-          <span class="text-[11px] text-on-surface-variant font-medium truncate"
-            x-text="view === 'admin' ? 'Admin Kelola' : 'Makanan Beraneka Gizi'"></span>
+          <span class="font-head font-bold text-[16px] sm:text-[18px] leading-tight truncate">Pesan Masakan Tante</span>
+          <span x-show="view === 'admin'" class="text-[11px] text-on-surface-variant font-medium truncate">Admin Kelola</span>
         </div>
       </a>
       <div class="flex items-center gap-2 flex-shrink-0">
@@ -144,7 +143,7 @@
       <form @submit.prevent="submitOrder()" class="glass rounded-3xl shadow-card p-5 space-y-6"
         :class="(!config.is_open || config.remaining <= 0) && 'opacity-55 pointer-events-none select-none'">
         <!-- 1. Identitas Pemesan -->
-        <div class="space-y-3.5">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div class="space-y-1.5">
             <label for="name" class="block text-sm font-semibold">Nama Pemesan</label>
             <div class="relative">
@@ -156,26 +155,14 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div class="space-y-1.5">
-              <label for="floor" class="block text-sm font-semibold">Info Lantai</label>
-              <div class="relative">
-                <span
-                  class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px] pointer-events-none">apartment</span>
-                <input id="floor" type="text" x-model="form.floor" @blur="form.floor = formatFloorInput(form.floor)"
-                  maxlength="30" required placeholder="cth : Lt 10" class="field pl-11 pr-4 py-3.5 font-medium" />
-              </div>
-            </div>
-
-            <div class="space-y-1.5">
-              <label for="phone" class="block text-sm font-semibold">Nomor HP</label>
-              <div class="relative">
-                <span
-                  class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px] pointer-events-none">call</span>
-                <input id="phone" type="tel" inputmode="tel" x-model="form.phone"
-                  @input="form.phone = form.phone.replace(/[^0-9+]/g, '')" maxlength="18" autocomplete="tel" required
-                  placeholder="cth : 081234567890" class="field pl-11 pr-4 py-3.5 font-medium" />
-              </div>
+          <div class="space-y-1.5">
+            <label for="phone" class="block text-sm font-semibold">Nomor HP</label>
+            <div class="relative">
+              <span
+                class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px] pointer-events-none">call</span>
+              <input id="phone" type="tel" inputmode="tel" x-model="form.phone"
+                @input="form.phone = form.phone.replace(/[^0-9+]/g, '')" maxlength="18" autocomplete="tel" required
+                placeholder="cth : 081234567890" class="field pl-11 pr-4 py-3.5 font-medium" />
             </div>
           </div>
         </div>
@@ -368,7 +355,7 @@
             <span
               class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px] pointer-events-none">edit_note</span>
             <input type="text" x-model="form.custom_note" maxlength="200"
-              placeholder="Catatan tambahan: (cth: titip satpam)" class="field pl-10 pr-4 py-3" />
+              placeholder="Cth: ambil di pantry lt8" class="field pl-10 pr-4 py-3" />
           </div>
         </div>
 
