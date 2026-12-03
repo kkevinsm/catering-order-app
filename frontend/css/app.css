@@ -4,7 +4,7 @@
 
 html,
 body {
-  background: #faf8ff;
+  background: #fbf4ec;
   touch-action: manipulation;
   -webkit-text-size-adjust: 100%;
 }
@@ -49,43 +49,55 @@ label,
   padding-top: env(safe-area-inset-top, 0px);
 }
 
+/* Warm Glassmorphism Surface */
 .glass {
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(226, 232, 240, 0.7);
+  background: linear-gradient(145deg, rgba(255, 250, 244, 0.78), rgba(255, 242, 226, 0.58));
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 12px 32px -8px rgba(138, 68, 22, 0.10);
+}
+
+.glass-bar {
+  background: rgba(255, 248, 238, 0.72);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  border-color: rgba(194, 65, 12, 0.08);
 }
 
 .field {
   width: 100%;
-  border-radius: 0.9rem;
-  background: #f2f3ff;
-  color: #131b2e;
-  border: 1px solid transparent;
-  transition: all 0.15s;
+  border-radius: 0.95rem;
+  background: rgba(255, 251, 246, 0.75);
+  color: #29180f;
+  border: 1px solid rgba(180, 120, 70, 0.18);
+  transition: all 0.15s ease;
   font-size: 16px;
 }
 
 .field:focus {
   outline: none;
-  background: #fff;
-  border-color: rgba(16, 185, 129, 0.5);
-  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.15);
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(234, 88, 12, 0.55);
+  box-shadow: 0 0 0 4px rgba(234, 88, 12, 0.14);
 }
 
 .field::placeholder {
-  color: #94a3b8;
+  color: #a8907e;
   font-size: 14px;
 }
 
 .btn-primary {
-  background: #10b981;
+  background: linear-gradient(135deg, #ea580c, #c2410c);
   color: #fff;
-  transition: all 0.15s;
+  transition: all 0.18s ease;
 }
 
 .btn-primary:hover:not(:disabled) {
-  box-shadow: 0 8px 20px -4px rgba(16, 185, 129, 0.45);
+  box-shadow: 0 10px 24px -6px rgba(234, 88, 12, 0.45);
+  filter: brightness(1.03);
 }
 
 .btn-primary:active:not(:disabled) {
@@ -93,23 +105,24 @@ label,
 }
 
 .btn-primary:disabled {
-  background: #cbd5e1;
+  background: #d6c8bc;
   cursor: not-allowed;
 }
 
 .key {
-  background: #f2f3ff;
-  transition: all 0.1s;
+  background: rgba(255, 248, 240, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  transition: all 0.12s ease;
   touch-action: manipulation;
 }
 
 .key:hover {
-  background: #eaedff;
+  background: rgba(255, 237, 213, 0.85);
 }
 
 .key:active {
   transform: scale(0.95);
-  background: #e2e7ff;
+  background: rgba(254, 215, 170, 0.85);
 }
 
 ::-webkit-scrollbar {
@@ -118,14 +131,19 @@ label,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #dae2fd;
+  background: rgba(194, 65, 12, 0.22);
   border-radius: 9999px;
 }
 
+/* Warm Ambient Mesh for Glass Refraction */
 .ambient {
-  background:
-    radial-gradient(60% 40% at 0% 0%, rgba(16, 185, 129, 0.08), transparent 70%),
-    radial-gradient(50% 40% at 100% 100%, rgba(16, 185, 129, 0.06), transparent 70%);
+  background-color: #fbf4ec;
+  background-image:
+    radial-gradient(55% 45% at 8% 6%, rgba(251, 146, 60, 0.22), transparent 68%),
+    radial-gradient(50% 45% at 92% 14%, rgba(245, 158, 11, 0.16), transparent 65%),
+    radial-gradient(60% 50% at 85% 92%, rgba(234, 88, 12, 0.16), transparent 68%),
+    radial-gradient(45% 40% at 15% 88%, rgba(253, 186, 116, 0.20), transparent 65%);
+  background-attachment: fixed;
 }
 
 @keyframes shake {
