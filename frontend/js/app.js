@@ -298,7 +298,7 @@ function app() {
       const skipRe = /^(krupuk|kerupuk|emping|peyek|sambal|sambel)\b/i;
 
       (this.admin.main_menus || []).forEach((row) => {
-        let { body } = this.extractPrice(row.value || '');
+        let { body } = this.extractPrice(row.items || row.value || '');
         const dashIdx = body.indexOf(' - ');
         if (dashIdx > 0) body = body.slice(dashIdx + 3).trim();
         if (!body.includes('+')) return;
@@ -776,6 +776,26 @@ function app() {
       if (expired) this.notify('Sesi berakhir, silakan login ulang', 'error');
     },
 
+    toMainMenuRows(list) {
+      return (list || []).map((raw) => {
+        const { body, compactTag } = this.extractPrice(raw);
+        const dashIdx = body.indexOf(' - ');
+        if (dashIdx > 0) {
+          return {
+            id: ++rowId,
+            name: body.slice(0, dashIdx).trim(),
+            items: (body.slice(dashIdx + 3).trim() + (compactTag ? ' ' + compactTag : '')).trim(),
+          };
+        }
+        return { id: ++rowId, name: '', items: String(raw || '').trim() };
+      });
+    },
+    formatMainMenuRow(row) {
+      const items = this.toTitleCaseMenu(row.items || '');
+      if (!items) return '';
+      const name = this.toTitleCaseMenu(row.name || '');
+      return name ? `${name} - ${items}` : items;
+    },
     async refreshAdmin(manual = false, syncForm = true) {
       if (!this.authed) return;
       this.refreshing = true;
@@ -788,7 +808,7 @@ function app() {
         if (syncForm) {
           Object.assign(this.admin, {
             global_quota: this.config.global_quota,
-            main_menus: toRows(this.config.main_menus),
+            main_menus: this.toMainMenuRows(this.config.main_menus),
             alacarte_menus: this.toAlacarteRows(this.config.alacarte_menus),
             side_menus: toRows(this.config.side_menus),
             custom_options: toRows(this.config.custom_options),
@@ -805,7 +825,11 @@ function app() {
       }
     },
     addRow(key) {
-      this.admin[key].push({ id: ++rowId, value: '' });
+      if (key === 'main_menus') {
+        this.admin.main_menus.push({ id: ++rowId, name: '', items: '' });
+      } else {
+        this.admin[key].push({ id: ++rowId, value: '' });
+      }
     },
     adjustQuota(delta) {
       this.admin.global_quota = Math.max(0, (+this.admin.global_quota || 0) + delta);
@@ -858,7 +882,7 @@ function app() {
       this.syncAdminAlacarte(false);
       const payload = {
         global_quota: Math.max(0, parseInt(this.admin.global_quota, 10) || 0),
-        main_menus: this.admin.main_menus.map((i) => this.toTitleCaseMenu(i.value)).filter(Boolean),
+        main_menus: this.admin.main_menus.map((i) => this.formatMainMenuRow(i)).filter(Boolean),
         alacarte_menus: this.admin.alacarte_menus.map((a) => this.formatMenuWithPrice(a.title, a.price)).filter(Boolean),
         side_menus: this.admin.side_menus.map((i) => this.toTitleCaseMenu(i.value)).filter(Boolean),
         custom_options: this.admin.custom_options.map((i) => this.toTitleCaseMenu(i.value)).filter(Boolean),

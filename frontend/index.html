@@ -525,18 +525,27 @@
                   x-text="admin.main_menus.filter(i => i.value.trim()).length + ' aktif'"></span>
               </div>
               <template x-for="(item, idx) in admin.main_menus" :key="item.id">
-                <div class="flex items-center gap-2">
-                  <div class="relative flex-1">
+                <div class="p-2.5 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-2">
+                  <div class="flex items-center gap-2">
+                    <div class="relative flex-1">
+                      <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[17px] text-outline">label</span>
+                      <input type="text" x-model="item.name"
+                        @blur="item.name = toTitleCaseMenu(item.name)"
+                        maxlength="60" placeholder="Nama paket (cth: Paket Ayam Bakar) — opsional"
+                        class="field pl-9 pr-3 py-2 text-sm font-semibold capitalize" />
+                    </div>
+                    <button type="button" @click="admin.main_menus.splice(idx, 1); syncAdminAlacarte(false)" title="Hapus"
+                      class="w-9 h-9 rounded-xl text-tertiary hover:bg-red-50 flex items-center justify-center flex-shrink-0">
+                      <span class="material-symbols-outlined text-[20px]">delete</span>
+                    </button>
+                  </div>
+                  <div class="relative">
                     <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-outline">inventory_2</span>
-                    <input type="text" x-model="item.value" @input="syncAdminAlacarte(false)"
-                      @blur="item.value = toTitleCaseMenu(item.value); syncAdminAlacarte(false)"
-                      maxlength="150" placeholder="cth: Nasi + Ayam Rica Kemangi + Tumis Toge + Krupuk 15k"
+                    <input type="text" x-model="item.items" @input="syncAdminAlacarte(false)"
+                      @blur="item.items = toTitleCaseMenu(item.items); syncAdminAlacarte(false)"
+                      maxlength="150" placeholder="Isi menu & harga (cth: Nasi + Ayam Rica + Tumis Toge 15k)"
                       class="field pl-10 pr-3 py-2.5 font-medium capitalize" />
                   </div>
-                  <button type="button" @click="admin.main_menus.splice(idx, 1); syncAdminAlacarte(false)" title="Hapus"
-                    class="w-10 h-10 rounded-xl text-tertiary hover:bg-red-50 flex items-center justify-center flex-shrink-0">
-                    <span class="material-symbols-outlined text-[20px]">delete</span>
-                  </button>
                 </div>
               </template>
               <button type="button" @click="addRow('main_menus')"
