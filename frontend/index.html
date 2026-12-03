@@ -26,7 +26,7 @@
             'surface-container': '#f1f5f9', 'surface-container-high': '#e2e8f0', 'surface-container-highest': '#cbd5e1',
             'on-surface': '#0f172a', 'on-surface-variant': '#475569', outline: '#64748b', 'outline-variant': '#cbd5e1',
             primary: '#3f6212', 'on-primary': '#ffffff', 'primary-container': '#4d7c0f', 'on-primary-container': '#1a2e05',
-            secondary: '#b45309', tertiary: '#b91c1c', 'tertiary-container': '#f87171',
+            secondary: '#4d7c0f', tertiary: '#b91c1c', 'tertiary-container': '#f87171',
             error: '#b91c1c', 'error-container': '#fee2e2', 'on-error-container': '#7f1d1d',
           },
           fontFamily: { head: ['"Bricolage Grotesque"', 'sans-serif'], body: ['"Plus Jakarta Sans"', 'sans-serif'] },
@@ -145,7 +145,7 @@
           </div>
           <div class="h-2.5 w-full rounded-full bg-slate-200/80 overflow-hidden">
             <div class="h-full rounded-full transition-all duration-500"
-              :class="config.remaining <= 5 ? 'bg-red-500' : 'bg-gradient-to-r from-primary to-amber-500'"
+              :class="config.remaining <= 5 ? 'bg-red-500' : 'bg-gradient-to-r from-primary to-lime-600'"
               :style="'width: ' + orderQuotaPct + '%'"></div>
           </div>
         </div>
@@ -289,12 +289,12 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <template x-for="a in config.alacarte_menus" :key="'ala-' + a">
               <div class="p-3 rounded-2xl border flex items-center justify-between gap-2 transition-all"
-                :class="getAlacarteQty(a) > 0 ? 'bg-amber-50/75 border-secondary/60 shadow-sm' : 'bg-surface-container-lowest border-slate-200/80 hover:bg-surface-container-low/50'">
+                :class="getAlacarteQty(a) > 0 ? 'bg-lime-50/75 border-secondary/60 shadow-sm' : 'bg-surface-container-lowest border-slate-200/80 hover:bg-surface-container-low/50'">
                 <div class="min-w-0 flex-1 cursor-pointer" @click="incAlacarte(a)">
                   <div class="flex items-center flex-wrap gap-1">
                     <p class="text-sm font-semibold leading-snug text-on-surface" x-text="menuParts(a).title"></p>
                     <span x-show="isQuotaAlacarte(a)"
-                      class="px-1.5 py-0.5 rounded bg-amber-100/85 text-secondary text-[9px] font-bold uppercase tracking-wide">Kuota Lauk</span>
+                      class="px-1.5 py-0.5 rounded bg-lime-100/85 text-secondary text-[9px] font-bold uppercase tracking-wide">Kuota Lauk</span>
                   </div>
                   <p x-show="menuParts(a).desc" class="text-[11px] text-on-surface-variant leading-tight mt-0.5"
                     x-text="menuParts(a).desc"></p>
@@ -306,7 +306,7 @@
                   <button x-show="getAlacarteQty(a) === 0" type="button" @click="incAlacarte(a)"
                     :disabled="isQuotaAlacarte(a) && totalQuotaSelected >= config.remaining"
                     class="px-3 py-1.5 rounded-full bg-white border border-slate-200 font-head font-semibold text-xs shadow-sm flex items-center gap-0.5 transition active:scale-95"
-                    :class="(isQuotaAlacarte(a) && totalQuotaSelected >= config.remaining) ? 'text-stone-400 cursor-not-allowed opacity-60' : 'text-secondary hover:bg-amber-50'">
+                    :class="(isQuotaAlacarte(a) && totalQuotaSelected >= config.remaining) ? 'text-stone-400 cursor-not-allowed opacity-60' : 'text-secondary hover:bg-lime-50'">
                     <span class="material-symbols-outlined text-[15px]">add</span>
                     <span>Tambah</span>
                   </button>
