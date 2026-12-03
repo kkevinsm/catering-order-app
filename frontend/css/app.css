@@ -135,6 +135,15 @@ label,
   border-radius: 9999px;
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 /* Warm Ambient Mesh for Glass Refraction */
 .ambient {
   background-color: #fbf4ec;

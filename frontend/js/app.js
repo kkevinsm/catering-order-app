@@ -34,6 +34,8 @@ function app() {
 
   return {
     view: 'order',
+    activeTab: 'all',
+    checkoutOpen: false,
     loading: true,
     config: {
       is_open: false,
@@ -92,6 +94,11 @@ function app() {
 
     get quotaPct() {
       return this.summary.quota > 0 ? Math.min(100, Math.round((this.summary.total / this.summary.quota) * 100)) : 100;
+    },
+    get orderQuotaPct() {
+      const total = this.config.global_quota || 0;
+      if (total <= 0) return 0;
+      return Math.min(100, Math.max(0, Math.round(((this.config.remaining || 0) / total) * 100)));
     },
     get totalMainQty() {
       return (this.config.main_menus || []).reduce((sum, m) => sum + (this.form.main_qtys[m] || 0), 0);
@@ -615,10 +622,14 @@ function app() {
         if (!c.custom_options.includes(k)) delete this.form.custom_qtys[k];
       });
       this.clampCustomQtys();
+      if (this.activeTab === 'alacarte' && !c.alacarte_menus.length) this.activeTab = 'all';
+      if (this.activeTab === 'side' && !c.side_menus.length) this.activeTab = 'all';
+      if (!this.hasAnyMainOrAlacarte) this.checkoutOpen = false;
       this.syncRealtime();
     },
 
     go(v) {
+      this.checkoutOpen = false;
       location.hash = v === 'admin' ? 'admin' : '';
       this.view = v;
       this.onViewChange();
@@ -706,6 +717,8 @@ function app() {
         const res = await this.api('/api/order', { method: 'POST', body: JSON.stringify(payload) });
         this.notify(`Terima kasih, ${res.order.name}!`);
         this.form = freshForm();
+        this.checkoutOpen = false;
+        this.activeTab = 'all';
       } catch (e) {
         this.notify(e.message, 'error');
       } finally {
