@@ -117,308 +117,267 @@
 
     <!-- ===================== CUSTOMER VIEW ===================== -->
     <section x-cloak x-show="!loading && view === 'order'" class="max-w-lg mx-auto space-y-4">
-      <!-- 7-Day Calendar Strip (Senin-Minggu, Sabtu & Minggu Off) -->
-      <div class="glass rounded-3xl shadow-card p-3.5 space-y-2.5">
-        <div class="flex items-center justify-between px-1">
-          <span class="text-xs font-bold uppercase tracking-wider text-on-surface-variant flex items-center gap-1.5">
-            <span class="material-symbols-outlined text-[15px] text-primary">calendar_month</span>
-            Pilih Hari Pesanan
-          </span>
-          <span x-show="selectedDaysCount > 0"
-            class="text-[11px] font-bold text-primary bg-amber-50/90 px-2.5 py-0.5 rounded-full"
-            x-text="selectedDaysCount + ' hari dipilih'"></span>
-        </div>
-        <div class="grid grid-cols-7 gap-1.5">
-          <template x-for="d in (config.days || [])" :key="'cal-' + d.date">
-            <button type="button" @click="selectDate(d)" :disabled="d.isWeekend"
-              class="relative flex flex-col items-center justify-center py-2 px-1 rounded-2xl border text-center transition-all"
-              :class="d.isWeekend
-                ? 'bg-slate-100/80 border-slate-200/60 text-slate-400 opacity-50 cursor-not-allowed'
-                : (selectedDate === d.date
-                    ? 'btn-primary border-transparent shadow-sm'
-                    : (daySelectedCount(d.date) > 0
-                        ? 'bg-amber-50/90 border-primary/50 text-on-surface shadow-sm'
-                        : 'bg-white border-slate-200/80 text-on-surface hover:bg-amber-50/40'))">
-              <span class="text-[10px] font-bold uppercase tracking-wide"
-                :class="selectedDate === d.date && !d.isWeekend ? 'text-white/90' : 'text-on-surface-variant'"
-                x-text="d.dayShort"></span>
-              <span class="font-head font-bold text-sm leading-tight mt-0.5" x-text="d.dayNum"></span>
-              <span class="text-[9px] font-semibold mt-0.5 leading-none"
-                :class="d.isWeekend
-                  ? 'text-slate-400'
-                  : (selectedDate === d.date
-                      ? 'text-white/90'
-                      : (!d.is_open || d.remaining <= 0 ? 'text-red-600' : 'text-primary'))"
-                x-text="d.isWeekend ? 'Libur' : (!d.is_open ? 'Tutup' : (d.remaining <= 0 ? 'Habis' : d.remaining))"></span>
-              <span x-show="!d.isWeekend && daySelectedCount(d.date) > 0"
-                class="absolute -top-1.5 -right-1 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center shadow-sm"
-                :class="selectedDate === d.date ? 'bg-white text-primary' : 'bg-primary text-white'"
-                x-text="daySelectedCount(d.date)"></span>
-            </button>
-          </template>
-        </div>
-      </div>
-
       <!-- Hero Glass Banner -->
-      <div class="glass rounded-3xl shadow-card p-5 space-y-3.5">
+      <div class="glass rounded-3xl shadow-card p-5 space-y-2.5">
         <div class="flex items-start justify-between gap-3">
           <div class="space-y-1 min-w-0">
             <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary/10 text-primary text-[11px] font-bold uppercase tracking-wider">
-              <span class="material-symbols-outlined text-[13px]">event</span>
-              Menu Hari Ini
+              <span class="material-symbols-outlined text-[13px]">calendar_month</span>
+              <span x-text="config.is_next_week ? 'Pre-Order Minggu Depan' : 'Menu Mingguan'"></span>
             </span>
-            <h1 class="font-head font-bold text-[20px] sm:text-[22px] tracking-tight leading-snug text-on-surface"
-              x-text="activeDay ? activeDay.label : orderDateLabel()"></h1>
+            <h1 class="font-head font-bold text-[19px] sm:text-[21px] tracking-tight leading-snug text-on-surface"
+              x-text="weekRangeLabel"></h1>
+            <p class="text-xs text-on-surface-variant">
+              Bebas pilih hari pesanan • Batas order H-1 pukul 19:00 WIB
+            </p>
           </div>
-          <span x-show="daySelectedCount(selectedDate) > 0"
+          <span x-show="selectedDaysCount > 0"
             class="px-3 py-1 rounded-full bg-amber-50/80 border border-primary/20 text-primary text-xs font-bold whitespace-nowrap flex-shrink-0"
-            x-text="daySelectedCount(selectedDate) + ' dipilih'"></span>
-        </div>
-
-        <div x-show="activeDayMenus.is_open && activeDayMenus.global_quota > 0" class="space-y-1.5">
-          <div class="flex items-center justify-between text-xs">
-            <span class="text-on-surface-variant font-medium">
-              Tersisa
-              <span class="font-bold" :class="activeDayMenus.remaining > 0 ? 'text-primary' : 'text-error'"
-                x-text="activeDayMenus.remaining"></span>
-              dari <span class="font-semibold text-on-surface" x-text="activeDayMenus.global_quota"></span> porsi
-            </span>
-            <span class="font-head font-bold text-on-surface-variant" x-text="orderQuotaPct + '%'"></span>
-          </div>
-          <div class="h-2.5 w-full rounded-full bg-slate-200/80 overflow-hidden">
-            <div class="h-full rounded-full transition-all duration-500"
-              :class="activeDayMenus.remaining <= 5 ? 'bg-red-500' : 'bg-gradient-to-r from-primary to-amber-400'"
-              :style="'width: ' + orderQuotaPct + '%'"></div>
-          </div>
+            x-text="selectedDaysCount + ' hari dipilih'"></span>
         </div>
       </div>
 
-      <div x-show="!activeDayMenus.is_open"
-        class="flex items-start gap-3 p-4 rounded-2xl bg-red-50 text-red-800 border border-red-200">
-        <span class="material-symbols-outlined">storefront</span>
-        <div>
-          <p class="font-semibold">Pemesanan hari ini sedang tutup</p>
-          <p class="text-sm opacity-85">Silakan pilih hari lain di kalender atas.</p>
+      <!-- Empty State if Next Week Menu Not Configured Yet -->
+      <div x-show="config.is_next_week && !config.has_week_menus"
+        class="glass rounded-3xl shadow-card p-8 text-center space-y-2">
+        <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400">
+          <span class="material-symbols-outlined text-[26px]">event_busy</span>
         </div>
-      </div>
-
-      <div x-show="activeDayMenus.is_open && activeDayMenus.remaining <= 0"
-        class="flex items-start gap-3 p-4 rounded-2xl bg-red-50 text-red-800 border border-red-200">
-        <span class="material-symbols-outlined">production_quantity_limits</span>
-        <div>
-          <p class="font-head font-bold text-base">Kuota Hari Ini Sold Out.</p>
-          <p class="text-sm opacity-90 mt-0.5">Silakan pilih hari lain di kalender atau chat admin untuk order manual.</p>
-        </div>
+        <p class="font-head font-bold text-base text-on-surface">Menu minggu depan belum tersedia</p>
+        <p class="text-xs text-on-surface-variant max-w-xs mx-auto">
+          Seller belum meng-input menu untuk minggu depan. Silakan cek kembali nanti.
+        </p>
       </div>
 
       <!-- Category Tabs -->
-      <div class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar"
-        :class="(!activeDayMenus.is_open || activeDayMenus.remaining <= 0) && 'opacity-55 pointer-events-none select-none'">
+      <div x-show="weekDays.length && (!config.is_next_week || config.has_week_menus)"
+        class="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
         <button type="button" @click="activeTab = 'all'"
           class="px-3.5 py-2 rounded-full text-xs font-head font-semibold whitespace-nowrap flex items-center gap-1.5 transition"
           :class="activeTab === 'all' ? 'btn-primary shadow-sm' : 'glass text-on-surface-variant hover:text-on-surface'">
           <span>Semua</span>
-          <span x-show="daySelectedCount(selectedDate) > 0"
+          <span x-show="totalSelectedCount > 0"
             class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none"
             :class="activeTab === 'all' ? 'bg-white/25 text-white' : 'bg-primary/15 text-primary'"
-            x-text="daySelectedCount(selectedDate)"></span>
+            x-text="totalSelectedCount"></span>
         </button>
 
-        <button type="button" @click="activeTab = 'main'" x-show="activeDayMenus.main_menus && activeDayMenus.main_menus.length"
+        <button type="button" @click="activeTab = 'main'" x-show="hasAnyMainInWeek"
           class="px-3.5 py-2 rounded-full text-xs font-head font-semibold whitespace-nowrap flex items-center gap-1.5 transition"
           :class="activeTab === 'main' ? 'btn-primary shadow-sm' : 'glass text-on-surface-variant hover:text-on-surface'">
           <span>Paket</span>
-          <span x-show="totalMainQty > 0"
+          <span x-show="totalAllMainQty > 0"
             class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none"
             :class="activeTab === 'main' ? 'bg-white/25 text-white' : 'bg-primary/15 text-primary'"
-            x-text="totalMainQty"></span>
+            x-text="totalAllMainQty"></span>
         </button>
 
-        <button type="button" @click="activeTab = 'alacarte'"
-          x-show="activeDayMenus.alacarte_menus && activeDayMenus.alacarte_menus.length"
+        <button type="button" @click="activeTab = 'alacarte'" x-show="hasAnyAlacarteInWeek"
           class="px-3.5 py-2 rounded-full text-xs font-head font-semibold whitespace-nowrap flex items-center gap-1.5 transition"
           :class="activeTab === 'alacarte' ? 'btn-primary shadow-sm' : 'glass text-on-surface-variant hover:text-on-surface'">
           <span>Ala Carte</span>
-          <span x-show="totalAlacarteQty > 0"
+          <span x-show="totalAllAlacarteQty > 0"
             class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none"
             :class="activeTab === 'alacarte' ? 'bg-white/25 text-white' : 'bg-secondary/15 text-secondary'"
-            x-text="totalAlacarteQty"></span>
+            x-text="totalAllAlacarteQty"></span>
         </button>
 
-        <button type="button" @click="activeTab = 'side'" x-show="activeDayMenus.side_menus && activeDayMenus.side_menus.length"
+        <button type="button" @click="activeTab = 'side'" x-show="hasAnySideInWeek"
           class="px-3.5 py-2 rounded-full text-xs font-head font-semibold whitespace-nowrap flex items-center gap-1.5 transition"
           :class="activeTab === 'side' ? 'btn-primary shadow-sm' : 'glass text-on-surface-variant hover:text-on-surface'">
           <span>Add-ons</span>
-          <span x-show="totalSideQty > 0"
+          <span x-show="totalAllSideQty > 0"
             class="px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none"
             :class="activeTab === 'side' ? 'bg-white/25 text-white' : 'bg-primary/15 text-primary'"
-            x-text="totalSideQty"></span>
+            x-text="totalAllSideQty"></span>
         </button>
       </div>
 
-      <!-- Menu List Card -->
-      <div class="glass rounded-3xl shadow-card p-5 space-y-6"
-        :class="(!activeDayMenus.is_open || activeDayMenus.remaining <= 0) && 'opacity-55 pointer-events-none select-none'">
-        <!-- 1. Menu Paket -->
-        <div class="space-y-2.5" x-show="(activeTab === 'all' || activeTab === 'main') && activeDayMenus.main_menus && activeDayMenus.main_menus.length">
-          <div class="flex items-center justify-between">
-            <span class="text-sm font-semibold flex items-center gap-1.5">
-              <span class="material-symbols-outlined text-[18px] text-primary">inventory_2</span>
-              Menu Paket
-            </span>
-            <span class="text-xs text-primary font-semibold">Komplit • Hemat</span>
-          </div>
-          <div class="space-y-2.5">
-            <template x-for="m in (activeDayMenus.main_menus || [])" :key="'main-' + selectedDate + '-' + m">
-              <div class="p-3.5 rounded-2xl border transition-all"
-                :class="getMainQty(m) > 0 ? 'bg-amber-50/70 border-primary-container shadow-lift' : 'bg-surface-container-lowest border-slate-200/80 hover:bg-surface-container-low/50'">
-                <div class="flex items-center justify-between gap-3">
-                  <div class="flex-1 min-w-0 cursor-pointer" @click="incMain(m)">
-                    <div class="flex items-center flex-wrap gap-1.5">
-                      <span class="font-head font-semibold text-[15px] text-on-surface leading-snug"
-                        x-text="menuParts(m).title"></span>
-                      <span x-show="menuParts(m).priceLabel"
-                        class="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[11px] font-bold"
-                        x-text="menuParts(m).priceLabel"></span>
-                    </div>
-                    <p x-show="menuParts(m).desc" class="text-xs text-on-surface-variant mt-1 leading-relaxed"
-                      x-text="menuParts(m).desc"></p>
-                  </div>
-
-                  <div class="flex-shrink-0">
-                    <button x-show="getMainQty(m) === 0" type="button" @click="incMain(m)"
-                      :disabled="totalQuotaSelected >= activeDayMenus.remaining"
-                      class="px-3.5 py-2 rounded-full bg-white border border-slate-200 font-head font-semibold text-xs shadow-sm flex items-center gap-1 transition active:scale-95"
-                      :class="totalQuotaSelected >= activeDayMenus.remaining ? 'text-stone-400 cursor-not-allowed opacity-60' : 'text-primary hover:bg-amber-50/70'">
-                      <span class="material-symbols-outlined text-[16px]">add</span>
-                      <span>Tambah</span>
-                    </button>
-
-                    <div x-show="getMainQty(m) > 0"
-                      class="flex items-center gap-2 bg-white px-2 py-1.5 rounded-full shadow-sm border border-primary/25">
-                      <button type="button" @click="decMain(m)" aria-label="Kurangi porsi"
-                        class="w-7 h-7 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high flex items-center justify-center transition">
-                        <span class="material-symbols-outlined text-[16px]">remove</span>
-                      </button>
-                      <span class="font-head font-bold text-sm min-w-[20px] text-center text-primary"
-                        x-text="getMainQty(m)"></span>
-                      <button type="button" @click="incMain(m)" :disabled="totalQuotaSelected >= activeDayMenus.remaining"
-                        aria-label="Tambah porsi"
-                        class="w-7 h-7 rounded-full flex items-center justify-center transition shadow-sm"
-                        :class="totalQuotaSelected >= activeDayMenus.remaining ? 'bg-stone-200/80 text-stone-400 cursor-not-allowed' : 'bg-primary text-white hover:opacity-90'">
-                        <span class="material-symbols-outlined text-[16px]">add</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </template>
-          </div>
-        </div>
-
-        <!-- 2. Menu Ala Carte -->
-        <div class="space-y-2.5"
-          x-show="(activeTab === 'all' || activeTab === 'alacarte') && activeDayMenus.alacarte_menus && activeDayMenus.alacarte_menus.length">
-          <div class="flex items-center justify-between gap-2">
-            <div>
-              <span class="text-sm font-semibold flex items-center gap-1.5">
-                <span class="material-symbols-outlined text-[18px] text-secondary">dinner_dining</span>
-                Menu Ala Carte (Satuan)
-              </span>
-              <p class="text-[11px] text-on-surface-variant">Bisa pesan lauk saja tanpa paket, atau tambah lauk ekstra</p>
+      <!-- Weekly Day Cards (Senin - Jumat) -->
+      <template x-for="d in weekDays" :key="'day-' + d.date">
+        <div x-show="!config.is_next_week || d.has_menu"
+          class="glass rounded-3xl shadow-card p-5 space-y-4 transition-all"
+          :class="!d.can_order && 'opacity-60 bg-slate-50/75'">
+          <!-- Day Header -->
+          <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-200/70">
+            <div class="min-w-0">
+              <h2 class="font-head font-bold text-[17px] text-on-surface leading-tight" x-text="d.label"></h2>
+              <p x-show="d.can_order && d.global_quota > 0" class="text-[11px] text-on-surface-variant mt-0.5">
+                Tersisa <span class="font-bold" :class="d.remaining <= 5 ? 'text-red-600' : 'text-primary'" x-text="d.remaining"></span>
+                dari <span class="font-semibold" x-text="d.global_quota"></span> porsi
+              </p>
+            </div>
+            <div class="flex items-center gap-1.5 flex-shrink-0">
+              <span x-show="daySelectedCount(d.date) > 0"
+                class="px-2.5 py-1 rounded-full bg-amber-50 border border-primary/25 text-primary text-[11px] font-bold"
+                x-text="daySelectedCount(d.date) + ' dipilih'"></span>
+              <span x-show="!d.can_order"
+                class="px-2.5 py-1 rounded-full text-[11px] font-bold"
+                :class="d.cutoff_reason === 'cutoff_19' || d.remaining <= 0 ? 'bg-red-50 text-red-700 border border-red-200/80' : 'bg-slate-200/80 text-slate-600'"
+                x-text="d.status_label || 'Tutup'"></span>
             </div>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <template x-for="a in (activeDayMenus.alacarte_menus || [])" :key="'ala-' + selectedDate + '-' + a">
-              <div class="p-3 rounded-2xl border flex items-center justify-between gap-2 transition-all"
-                :class="getAlacarteQty(a) > 0 ? 'bg-amber-50/75 border-secondary/60 shadow-sm' : 'bg-surface-container-lowest border-slate-200/80 hover:bg-surface-container-low/50'">
-                <div class="min-w-0 flex-1 cursor-pointer" @click="incAlacarte(a)">
-                  <div class="flex items-center flex-wrap gap-1">
-                    <p class="text-sm font-semibold leading-snug text-on-surface" x-text="menuParts(a).title"></p>
-                    <span x-show="isQuotaAlacarte(a)"
-                      class="px-1.5 py-0.5 rounded bg-amber-100/85 text-secondary text-[9px] font-bold uppercase tracking-wide">Kuota Lauk</span>
-                  </div>
-                  <p x-show="menuParts(a).desc" class="text-[11px] text-on-surface-variant leading-tight mt-0.5"
-                    x-text="menuParts(a).desc"></p>
-                  <p x-show="menuParts(a).priceLabel" class="text-xs font-bold text-secondary mt-0.5"
-                    x-text="menuParts(a).priceLabel"></p>
-                </div>
 
-                <div class="flex-shrink-0">
-                  <button x-show="getAlacarteQty(a) === 0" type="button" @click="incAlacarte(a)"
-                    :disabled="isQuotaAlacarte(a) && totalQuotaSelected >= activeDayMenus.remaining"
-                    class="px-3 py-1.5 rounded-full bg-white border border-slate-200 font-head font-semibold text-xs shadow-sm flex items-center gap-0.5 transition active:scale-95"
-                    :class="(isQuotaAlacarte(a) && totalQuotaSelected >= activeDayMenus.remaining) ? 'text-stone-400 cursor-not-allowed opacity-60' : 'text-secondary hover:bg-amber-50'">
-                    <span class="material-symbols-outlined text-[15px]">add</span>
-                    <span>Tambah</span>
-                  </button>
-
-                  <div x-show="getAlacarteQty(a) > 0"
-                    class="flex items-center gap-1.5 bg-white px-1.5 py-1 rounded-full shadow-sm border border-secondary/30">
-                    <button type="button" @click="decAlacarte(a)"
-                      class="w-7 h-7 rounded-full bg-surface-container text-on-surface flex items-center justify-center transition">
-                      <span class="material-symbols-outlined text-[15px]">remove</span>
-                    </button>
-                    <span class="font-head font-bold text-xs min-w-[18px] text-center text-secondary"
-                      x-text="getAlacarteQty(a)"></span>
-                    <button type="button" @click="incAlacarte(a)"
-                      :disabled="isQuotaAlacarte(a) && totalQuotaSelected >= activeDayMenus.remaining"
-                      class="w-7 h-7 rounded-full flex items-center justify-center transition"
-                      :class="(isQuotaAlacarte(a) && totalQuotaSelected >= activeDayMenus.remaining) ? 'bg-stone-200/80 text-stone-400 cursor-not-allowed' : 'bg-secondary text-white hover:opacity-90'">
-                      <span class="material-symbols-outlined text-[15px]">add</span>
-                    </button>
-                  </div>
-                </div>
+          <div class="space-y-4" :class="!d.can_order && 'pointer-events-none select-none'">
+            <!-- 1. Menu Paket -->
+            <div class="space-y-2" x-show="(activeTab === 'all' || activeTab === 'main') && d.main_menus && d.main_menus.length">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-on-surface-variant flex items-center gap-1">
+                  <span class="material-symbols-outlined text-[15px] text-primary">inventory_2</span>
+                  Menu Paket
+                </span>
+                <span class="text-[11px] text-primary font-semibold">Komplit • Hemat</span>
               </div>
-            </template>
+              <div class="space-y-2">
+                <template x-for="m in (d.main_menus || [])" :key="'main-' + d.date + '-' + m">
+                  <div class="p-3.5 rounded-2xl border transition-all"
+                    :class="getMainQty(m, d.date) > 0 ? 'bg-amber-50/70 border-primary-container shadow-lift' : 'bg-surface-container-lowest border-slate-200/80 hover:bg-surface-container-low/50'">
+                    <div class="flex items-center justify-between gap-3">
+                      <div class="flex-1 min-w-0 cursor-pointer" @click="incMain(m, d.date)">
+                        <div class="flex items-center flex-wrap gap-1.5">
+                          <span class="font-head font-semibold text-[15px] text-on-surface leading-snug"
+                            x-text="menuParts(m).title"></span>
+                          <span x-show="menuParts(m).priceLabel"
+                            class="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[11px] font-bold"
+                            x-text="menuParts(m).priceLabel"></span>
+                        </div>
+                        <p x-show="menuParts(m).desc" class="text-xs text-on-surface-variant mt-1 leading-relaxed"
+                          x-text="menuParts(m).desc"></p>
+                      </div>
+
+                      <div class="flex-shrink-0">
+                        <button x-show="getMainQty(m, d.date) === 0" type="button" @click="incMain(m, d.date)"
+                          :disabled="!d.can_order || dayQuotaSelected(d.date) >= d.remaining"
+                          class="px-3.5 py-2 rounded-full bg-white border border-slate-200 font-head font-semibold text-xs shadow-sm flex items-center gap-1 transition active:scale-95"
+                          :class="(!d.can_order || dayQuotaSelected(d.date) >= d.remaining) ? 'text-stone-400 cursor-not-allowed opacity-60' : 'text-primary hover:bg-amber-50/70'">
+                          <span class="material-symbols-outlined text-[16px]">add</span>
+                          <span>Tambah</span>
+                        </button>
+
+                        <div x-show="getMainQty(m, d.date) > 0"
+                          class="flex items-center gap-2 bg-white px-2 py-1.5 rounded-full shadow-sm border border-primary/25">
+                          <button type="button" @click="decMain(m, d.date)" aria-label="Kurangi porsi"
+                            class="w-7 h-7 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high flex items-center justify-center transition">
+                            <span class="material-symbols-outlined text-[16px]">remove</span>
+                          </button>
+                          <span class="font-head font-bold text-sm min-w-[20px] text-center text-primary"
+                            x-text="getMainQty(m, d.date)"></span>
+                          <button type="button" @click="incMain(m, d.date)"
+                            :disabled="!d.can_order || dayQuotaSelected(d.date) >= d.remaining"
+                            aria-label="Tambah porsi"
+                            class="w-7 h-7 rounded-full flex items-center justify-center transition shadow-sm"
+                            :class="(!d.can_order || dayQuotaSelected(d.date) >= d.remaining) ? 'bg-stone-200/80 text-stone-400 cursor-not-allowed' : 'bg-primary text-white hover:opacity-90'">
+                            <span class="material-symbols-outlined text-[16px]">add</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </div>
+
+            <!-- 2. Menu Ala Carte -->
+            <div class="space-y-2"
+              x-show="(activeTab === 'all' || activeTab === 'alacarte') && d.alacarte_menus && d.alacarte_menus.length">
+              <span class="text-xs font-semibold uppercase tracking-wider text-on-surface-variant flex items-center gap-1">
+                <span class="material-symbols-outlined text-[15px] text-secondary">dinner_dining</span>
+                Menu Ala Carte (Satuan)
+              </span>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <template x-for="a in (d.alacarte_menus || [])" :key="'ala-' + d.date + '-' + a">
+                  <div class="p-3 rounded-2xl border flex items-center justify-between gap-2 transition-all"
+                    :class="getAlacarteQty(a, d.date) > 0 ? 'bg-amber-50/75 border-secondary/60 shadow-sm' : 'bg-surface-container-lowest border-slate-200/80 hover:bg-surface-container-low/50'">
+                    <div class="min-w-0 flex-1 cursor-pointer" @click="incAlacarte(a, d.date)">
+                      <div class="flex items-center flex-wrap gap-1">
+                        <p class="text-sm font-semibold leading-snug text-on-surface" x-text="menuParts(a).title"></p>
+                        <span x-show="isQuotaAlacarte(a, d)"
+                          class="px-1.5 py-0.5 rounded bg-amber-100/85 text-secondary text-[9px] font-bold uppercase tracking-wide">Kuota Lauk</span>
+                      </div>
+                      <p x-show="menuParts(a).desc" class="text-[11px] text-on-surface-variant leading-tight mt-0.5"
+                        x-text="menuParts(a).desc"></p>
+                      <p x-show="menuParts(a).priceLabel" class="text-xs font-bold text-secondary mt-0.5"
+                        x-text="menuParts(a).priceLabel"></p>
+                    </div>
+
+                    <div class="flex-shrink-0">
+                      <button x-show="getAlacarteQty(a, d.date) === 0" type="button" @click="incAlacarte(a, d.date)"
+                        :disabled="!d.can_order || (isQuotaAlacarte(a, d) && dayQuotaSelected(d.date) >= d.remaining)"
+                        class="px-3 py-1.5 rounded-full bg-white border border-slate-200 font-head font-semibold text-xs shadow-sm flex items-center gap-0.5 transition active:scale-95"
+                        :class="(!d.can_order || (isQuotaAlacarte(a, d) && dayQuotaSelected(d.date) >= d.remaining)) ? 'text-stone-400 cursor-not-allowed opacity-60' : 'text-secondary hover:bg-amber-50'">
+                        <span class="material-symbols-outlined text-[15px]">add</span>
+                        <span>Tambah</span>
+                      </button>
+
+                      <div x-show="getAlacarteQty(a, d.date) > 0"
+                        class="flex items-center gap-1.5 bg-white px-1.5 py-1 rounded-full shadow-sm border border-secondary/30">
+                        <button type="button" @click="decAlacarte(a, d.date)"
+                          class="w-7 h-7 rounded-full bg-surface-container text-on-surface flex items-center justify-center transition">
+                          <span class="material-symbols-outlined text-[15px]">remove</span>
+                        </button>
+                        <span class="font-head font-bold text-xs min-w-[18px] text-center text-secondary"
+                          x-text="getAlacarteQty(a, d.date)"></span>
+                        <button type="button" @click="incAlacarte(a, d.date)"
+                          :disabled="!d.can_order || (isQuotaAlacarte(a, d) && dayQuotaSelected(d.date) >= d.remaining)"
+                          class="w-7 h-7 rounded-full flex items-center justify-center transition"
+                          :class="(!d.can_order || (isQuotaAlacarte(a, d) && dayQuotaSelected(d.date) >= d.remaining)) ? 'bg-stone-200/80 text-stone-400 cursor-not-allowed' : 'bg-secondary text-white hover:opacity-90'">
+                          <span class="material-symbols-outlined text-[15px]">add</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </div>
+
+            <!-- 3. Add-ons -->
+            <div class="space-y-2"
+              x-show="(activeTab === 'all' || activeTab === 'side') && d.side_menus && d.side_menus.length">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Add-ons</span>
+                <span class="text-[11px] text-on-surface-variant">Opsional • Atur Qty</span>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <template x-for="s in (d.side_menus || [])" :key="'side-' + d.date + '-' + s">
+                  <div class="p-3 rounded-2xl border flex items-center justify-between gap-2 transition-all"
+                    :class="getSideQty(s, d.date) > 0 ? 'bg-amber-50/70 border-primary-container shadow-sm' : 'bg-surface-container-lowest border-slate-200/80 hover:bg-surface-container-low/50'">
+                    <div class="min-w-0 flex-1 cursor-pointer" @click="incSide(s, d.date)">
+                      <p class="text-sm font-semibold leading-snug text-on-surface" x-text="menuParts(s).title"></p>
+                      <p x-show="menuParts(s).desc" class="text-[11px] text-on-surface-variant leading-tight mt-0.5"
+                        x-text="menuParts(s).desc"></p>
+                      <p x-show="menuParts(s).priceLabel" class="text-xs font-bold text-primary mt-0.5"
+                        x-text="menuParts(s).signedLabel"></p>
+                    </div>
+
+                    <div class="flex-shrink-0">
+                      <button x-show="getSideQty(s, d.date) === 0" type="button" @click="incSide(s, d.date)"
+                        :disabled="!d.can_order"
+                        class="px-3 py-1.5 rounded-full bg-white hover:bg-amber-50/70 border border-slate-200 text-primary font-head font-semibold text-xs shadow-sm flex items-center gap-0.5 transition active:scale-95">
+                        <span class="material-symbols-outlined text-[15px]">add</span>
+                        <span>Tambah</span>
+                      </button>
+
+                      <div x-show="getSideQty(s, d.date) > 0"
+                        class="flex items-center gap-1.5 bg-white px-1.5 py-1 rounded-full shadow-sm border border-primary/25">
+                        <button type="button" @click="decSide(s, d.date)"
+                          class="w-7 h-7 rounded-full bg-surface-container text-on-surface flex items-center justify-center transition">
+                          <span class="material-symbols-outlined text-[15px]">remove</span>
+                        </button>
+                        <span class="font-head font-bold text-xs min-w-[18px] text-center text-primary"
+                          x-text="getSideQty(s, d.date)"></span>
+                        <button type="button" @click="incSide(s, d.date)" :disabled="!d.can_order"
+                          class="w-7 h-7 rounded-full bg-primary text-white flex items-center justify-center hover:opacity-90 transition">
+                          <span class="material-symbols-outlined text-[15px]">add</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </div>
           </div>
         </div>
-
-        <!-- 3. Add-ons -->
-        <div class="space-y-2.5"
-          x-show="(activeTab === 'all' || activeTab === 'side') && activeDayMenus.side_menus && activeDayMenus.side_menus.length">
-          <div class="flex items-center justify-between">
-            <span class="text-sm font-semibold">Add-ons</span>
-            <span class="text-xs text-on-surface-variant">Opsional • Atur Qty</span>
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <template x-for="s in (activeDayMenus.side_menus || [])" :key="'side-' + selectedDate + '-' + s">
-              <div class="p-3 rounded-2xl border flex items-center justify-between gap-2 transition-all"
-                :class="getSideQty(s) > 0 ? 'bg-amber-50/70 border-primary-container shadow-sm' : 'bg-surface-container-lowest border-slate-200/80 hover:bg-surface-container-low/50'">
-                <div class="min-w-0 flex-1 cursor-pointer" @click="incSide(s)">
-                  <p class="text-sm font-semibold leading-snug text-on-surface" x-text="menuParts(s).title"></p>
-                  <p x-show="menuParts(s).desc" class="text-[11px] text-on-surface-variant leading-tight mt-0.5"
-                    x-text="menuParts(s).desc"></p>
-                  <p x-show="menuParts(s).priceLabel" class="text-xs font-bold text-primary mt-0.5"
-                    x-text="menuParts(s).signedLabel"></p>
-                </div>
-
-                <div class="flex-shrink-0">
-                  <button x-show="getSideQty(s) === 0" type="button" @click="incSide(s)"
-                    class="px-3 py-1.5 rounded-full bg-white hover:bg-amber-50/70 border border-slate-200 text-primary font-head font-semibold text-xs shadow-sm flex items-center gap-0.5 transition active:scale-95">
-                    <span class="material-symbols-outlined text-[15px]">add</span>
-                    <span>Tambah</span>
-                  </button>
-
-                  <div x-show="getSideQty(s) > 0"
-                    class="flex items-center gap-1.5 bg-white px-1.5 py-1 rounded-full shadow-sm border border-primary/25">
-                    <button type="button" @click="decSide(s)"
-                      class="w-7 h-7 rounded-full bg-surface-container text-on-surface flex items-center justify-center transition">
-                      <span class="material-symbols-outlined text-[15px]">remove</span>
-                    </button>
-                    <span class="font-head font-bold text-xs min-w-[18px] text-center text-primary"
-                      x-text="getSideQty(s)"></span>
-                    <button type="button" @click="incSide(s)"
-                      class="w-7 h-7 rounded-full bg-primary text-white flex items-center justify-center hover:opacity-90 transition">
-                      <span class="material-symbols-outlined text-[15px]">add</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </template>
-          </div>
-        </div>
-      </div>
+      </template>
     </section>
 
     <!-- ===================== ADMIN: LOGIN ===================== -->

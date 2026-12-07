@@ -35,8 +35,41 @@ const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep'
 const DEFAULT_QRIS_STATIC =
   '00020101021126590013ID.CO.BNI.WWW011893600009155940447602096151316430303UMI51440014ID.CO.QRIS.WWW0215ID10266570408160303UMI5204581253033605802ID5913Masakan Tante6013JAKARTA TIMUR61051312062070703A0163048C8B';
 
+export function jakartaNow() {
+  const wib = new Date(Date.now() + 7 * 3600 * 1000);
+  return {
+    todayIso: wib.toISOString().slice(0, 10),
+    hour: wib.getUTCHours(),
+    minute: wib.getUTCMinutes(),
+  };
+}
+
 export function jakartaTodayIso() {
-  return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+  return jakartaNow().todayIso;
+}
+
+export function getOrderCutoffStatus(targetIso, nowWib = jakartaNow()) {
+  if (targetIso < nowWib.todayIso) {
+    return { canOrder: false, reason: 'past', statusLabel: 'Sudah Lewat' };
+  }
+  if (targetIso === nowWib.todayIso) {
+    return { canOrder: false, reason: 'today', statusLabel: 'Hari Ini (Tutup)' };
+  }
+  const tomorrowIso = addDaysIso(nowWib.todayIso, 1);
+  if (targetIso === tomorrowIso && nowWib.hour >= 19) {
+    return { canOrder: false, reason: 'cutoff_19', statusLabel: 'Tutup (>19:00 WIB)' };
+  }
+  return { canOrder: true, reason: null, statusLabel: '' };
+}
+
+export function getDisplayWeekRange(todayIso = jakartaTodayIso()) {
+  const dow = getIsoDayOfWeek(todayIso); // 0=Min, 1=Sen, ..., 5=Jum, 6=Sab
+  const isNextWeek = dow === 0 || dow === 5 || dow === 6;
+  const offsetToMonday = isNextWeek
+    ? (dow === 5 ? 3 : dow === 6 ? 2 : 1)
+    : 1 - dow;
+  const mondayIso = addDaysIso(todayIso, offsetToMonday);
+  return { mondayIso, isNextWeek };
 }
 
 export function addDaysIso(isoDate, offset) {
@@ -57,7 +90,7 @@ export function formatIndonesianDateLabel(isoDate) {
   return `${DAYS_ID[dt.getUTCDay()]}, ${dt.getUTCDate()} ${MONTHS_ID[dt.getUTCMonth()]} ${dt.getUTCFullYear()}`;
 }
 
-export function getUpcoming7Days(startIso = jakartaTodayIso()) {
+export function getUpcoming7Days(startIso = getDisplayWeekRange().mondayIso) {
   const days = [];
   for (let i = 0; i < 7; i++) {
     const date = addDaysIso(startIso, i);
@@ -204,12 +237,55 @@ export async function getRawConfig() {
   };
 }
 
-export function resolveDayConfig(cfg, isoDate) {
+const DAY_NAME_PATTERNS = {
+  1: /\bsenin\b/i,
+  2: /\bselasa\b/i,
+  3: /\brabu\b/i,
+  4: /\bkamis\b/i,
+  5: /\bjum['’]?at\b/i,
+};
+
+function filterGlobalMenusByDay(mainMenus, isoDate) {
+  const list = Array.isArray(mainMenus) ? mainMenus : [];
+  if (!list.length) return [];
+  const dow = getIsoDayOfWeek(isoDate);
+  const allDayPatterns = Object.values(DAY_NAME_PATTERNS);
+  const hasAnyDayTagged = list.some((m) => allDayPatterns.some((re) => re.test(String(m || ''))));
+  if (!hasAnyDayTagged) return list;
+  const targetRe = DAY_NAME_PATTERNS[dow];
+  if (!targetRe) return [];
+  return list.filter((m) => targetRe.test(String(m || '')));
+}
+
+export function resolveDayConfig(cfg, isoDate, { requireExplicit = false } = {}) {
   const override = (cfg.day_configs && cfg.day_configs[isoDate]) || null;
+  const hasExplicitMenu = Boolean(
+    override &&
+      ((Array.isArray(override.main_menus) && override.main_menus.length) ||
+        (Array.isArray(override.alacarte_menus) && override.alacarte_menus.length) ||
+        (Array.isArray(override.side_menus) && override.side_menus.length))
+  );
+
+  if (requireExplicit && !hasExplicitMenu) {
+    return {
+      is_open: false,
+      has_menu: false,
+      global_quota:
+        override && override.global_quota !== undefined
+          ? Math.max(0, Math.floor(Number(override.global_quota) || 0))
+          : cfg.global_quota,
+      main_menus: [],
+      alacarte_menus: [],
+      quota_alacartes: [],
+      side_menus: [],
+      custom_options: [],
+    };
+  }
+
   const main_menus =
     override && Array.isArray(override.main_menus) && override.main_menus.length
       ? override.main_menus
-      : cfg.main_menus;
+      : filterGlobalMenusByDay(cfg.main_menus, isoDate);
   const alacarte_menus =
     override && Array.isArray(override.alacarte_menus) ? override.alacarte_menus : cfg.alacarte_menus;
   const side_menus = override && Array.isArray(override.side_menus) ? override.side_menus : cfg.side_menus;
@@ -220,9 +296,11 @@ export function resolveDayConfig(cfg, isoDate) {
     override && override.global_quota !== undefined
       ? Math.max(0, Math.floor(Number(override.global_quota) || 0))
       : cfg.global_quota;
+  const has_menu = main_menus.length > 0 || alacarte_menus.length > 0 || side_menus.length > 0;
 
   return {
     is_open,
+    has_menu,
     global_quota,
     main_menus,
     alacarte_menus,
@@ -252,13 +330,31 @@ export async function getPublicConfig() {
     if (d) usedByDate[d] = (usedByDate[d] || 0) + q;
   }
 
-  const days = getUpcoming7Days().map((d) => {
-    const resolved = resolveDayConfig(cfg, d.date);
+  const nowWib = jakartaNow();
+  const { mondayIso, isNextWeek } = getDisplayWeekRange(nowWib.todayIso);
+
+  const days = getUpcoming7Days(mondayIso).map((d) => {
+    const resolved = resolveDayConfig(cfg, d.date, { requireExplicit: isNextWeek });
     const used = usedByDate[d.date] || 0;
     const remaining = d.isWeekend ? 0 : Math.max(0, resolved.global_quota - used);
+    const cutoff = getOrderCutoffStatus(d.date, nowWib);
+    const isDayOpen = !d.isWeekend && cfg.is_open && resolved.is_open && resolved.has_menu;
+    const canOrder = isDayOpen && cutoff.canOrder && remaining > 0;
+
+    let statusLabel = '';
+    if (d.isWeekend) statusLabel = 'Libur';
+    else if (!resolved.has_menu) statusLabel = 'Menu Belum Tersedia';
+    else if (!cutoff.canOrder) statusLabel = cutoff.statusLabel;
+    else if (!isDayOpen) statusLabel = 'Tutup';
+    else if (remaining <= 0) statusLabel = 'Habis';
+
     return {
       ...d,
-      is_open: d.isWeekend ? false : resolved.is_open,
+      is_open: isDayOpen,
+      can_order: canOrder,
+      has_menu: resolved.has_menu,
+      cutoff_reason: cutoff.reason,
+      status_label: statusLabel,
       global_quota: resolved.global_quota,
       used,
       remaining,
@@ -271,13 +367,18 @@ export async function getPublicConfig() {
   });
 
   const activeWeekdays = days.filter((d) => !d.isWeekend);
-  const anyOpen = activeWeekdays.some((d) => d.is_open);
-  const totalRemaining = activeWeekdays.reduce((s, d) => s + (d.is_open ? d.remaining : 0), 0);
+  const anyOrderable = activeWeekdays.some((d) => d.can_order);
+  const anyHasMenu = activeWeekdays.some((d) => d.has_menu);
+  const totalRemaining = activeWeekdays.reduce((s, d) => s + (d.can_order ? d.remaining : 0), 0);
   const totalQuota = activeWeekdays.reduce((s, d) => s + d.global_quota, 0);
 
   // Explicitly omit pin_hash, pin_salt, pin_version
   return {
-    is_open: cfg.is_open && anyOpen,
+    is_open: cfg.is_open && anyOrderable,
+    is_next_week: isNextWeek,
+    has_week_menus: anyHasMenu,
+    server_today_iso: nowWib.todayIso,
+    server_wib_hour: nowWib.hour,
     global_quota: cfg.global_quota,
     main_menus: cfg.main_menus,
     alacarte_menus: cfg.alacarte_menus,

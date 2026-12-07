@@ -13,10 +13,13 @@ import {
   deleteOrderById,
   formatIndonesianDateLabel,
   getAllOrders,
+  getDisplayWeekRange,
   getIsoDayOfWeek,
+  getOrderCutoffStatus,
   getPublicConfig,
   getRawConfig,
   getSummary,
+  jakartaNow,
   jakartaTodayIso,
   resolveDayConfig,
   updateConfig,
@@ -159,7 +162,9 @@ app.post('/api/order', orderLimiter, async (req, res) => {
     }
 
     const cfg = await getRawConfig();
-    const todayIso = jakartaTodayIso();
+    const nowWib = jakartaNow();
+    const todayIso = nowWib.todayIso;
+    const { isNextWeek } = getDisplayWeekRange(todayIso);
 
     const rawDays = Array.isArray(body.days) && body.days.length
       ? body.days
@@ -179,20 +184,25 @@ app.post('/api/order', orderLimiter, async (req, res) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(order_date)) {
         return res.status(400).json({ error: 'Format tanggal pesanan tidak valid' });
       }
-      if (order_date < todayIso) {
-        return res.status(400).json({ error: `Tanggal ${order_date} sudah lewat` });
-      }
       const dow = getIsoDayOfWeek(order_date);
       if (dow === 0 || dow === 6) {
         return res.status(400).json({ error: 'Hari Sabtu & Minggu tidak tersedia untuk pemesanan' });
+      }
+      const cutoff = getOrderCutoffStatus(order_date, nowWib);
+      if (!cutoff.canOrder) {
+        const msg =
+          cutoff.reason === 'cutoff_19'
+            ? `Batas waktu pemesanan untuk ${formatIndonesianDateLabel(order_date)} sudah lewat (maks. pukul 19:00 WIB)`
+            : `Pemesanan untuk ${formatIndonesianDateLabel(order_date)} sudah ditutup`;
+        return res.status(400).json({ error: msg });
       }
       if (seenDates.has(order_date)) {
         return res.status(400).json({ error: `Duplikat tanggal pesanan: ${order_date}` });
       }
       seenDates.add(order_date);
 
-      const dayCfg = resolveDayConfig(cfg, order_date);
-      if (!cfg.is_open || !dayCfg.is_open) {
+      const dayCfg = resolveDayConfig(cfg, order_date, { requireExplicit: isNextWeek });
+      if (!cfg.is_open || !dayCfg.is_open || !dayCfg.has_menu) {
         return res.status(400).json({ error: `Pemesanan untuk ${formatIndonesianDateLabel(order_date)} sedang tutup` });
       }
 

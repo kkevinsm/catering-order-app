@@ -134,6 +134,58 @@ function app() {
       if (total <= 0) return 0;
       return Math.min(100, Math.max(0, Math.round(((d.remaining || 0) / total) * 100)));
     },
+    get weekDays() {
+      return (this.config.days || []).filter((d) => !d.isWeekend);
+    },
+    get weekRangeLabel() {
+      const wd = this.weekDays;
+      if (!wd.length) return this.orderDateLabel();
+      const first = wd[0];
+      const last = wd[wd.length - 1];
+      const year = (last.date || '').slice(0, 4);
+      return `${first.dayName}, ${first.dayNum} ${first.monthShort} – ${last.dayName}, ${last.dayNum} ${last.monthShort} ${year}`.trim();
+    },
+    get hasAnyMainInWeek() {
+      return this.weekDays.some((d) => d.main_menus && d.main_menus.length);
+    },
+    get hasAnyAlacarteInWeek() {
+      return this.weekDays.some((d) => d.alacarte_menus && d.alacarte_menus.length);
+    },
+    get hasAnySideInWeek() {
+      return this.weekDays.some((d) => d.side_menus && d.side_menus.length);
+    },
+    get totalAllMainQty() {
+      return this.weekDays.reduce((sum, d) => {
+        const c = this.form.cartByDate[d.date];
+        if (!c) return sum;
+        return sum + (d.main_menus || []).reduce((s, m) => s + (c.main_qtys[m] || 0), 0);
+      }, 0);
+    },
+    get totalAllAlacarteQty() {
+      return this.weekDays.reduce((sum, d) => {
+        const c = this.form.cartByDate[d.date];
+        if (!c) return sum;
+        return sum + (d.alacarte_menus || []).reduce((s, a) => s + (c.alacarte_qtys[a] || 0), 0);
+      }, 0);
+    },
+    get totalAllSideQty() {
+      return this.weekDays.reduce((sum, d) => {
+        const c = this.form.cartByDate[d.date];
+        if (!c) return sum;
+        return sum + (d.side_menus || []).reduce((s, m) => s + (c.side_qtys[m] || 0), 0);
+      }, 0);
+    },
+    dayQuotaSelected(date) {
+      const d = (this.config.days || []).find((x) => x.date === date);
+      const c = this.form.cartByDate[date];
+      if (!d || !c) return 0;
+      const mainQty = (d.main_menus || []).reduce((sum, m) => sum + (c.main_qtys[m] || 0), 0);
+      const alaQuota = (d.alacarte_menus || []).reduce(
+        (sum, a) => sum + (this.isQuotaAlacarte(a, d) ? c.alacarte_qtys[a] || 0 : 0),
+        0
+      );
+      return mainQty + alaQuota;
+    },
     dayCart(date = this.selectedDate) {
       if (!date) return freshDayCart();
       if (!this.form.cartByDate[date]) {
@@ -515,6 +567,7 @@ function app() {
     },
     incMain(m, date = this.selectedDate) {
       const d = (this.config.days || []).find((x) => x.date === date) || this.activeDayMenus;
+      if (d.can_order === false) return;
       const c = this.dayCart(date);
       const mainQty = (d.main_menus || []).reduce((s, x) => s + (c.main_qtys[x] || 0), 0);
       const alaQuota = (d.alacarte_menus || []).reduce(
@@ -538,6 +591,7 @@ function app() {
     },
     incAlacarte(a, date = this.selectedDate) {
       const d = (this.config.days || []).find((x) => x.date === date) || this.activeDayMenus;
+      if (d.can_order === false) return;
       const c = this.dayCart(date);
       if (this.isQuotaAlacarte(a, d)) {
         const mainQty = (d.main_menus || []).reduce((s, x) => s + (c.main_qtys[x] || 0), 0);
@@ -559,6 +613,8 @@ function app() {
       return (this.form.cartByDate[date]?.side_qtys?.[s]) || 0;
     },
     incSide(s, date = this.selectedDate) {
+      const d = (this.config.days || []).find((x) => x.date === date) || this.activeDayMenus;
+      if (d.can_order === false) return;
       const c = this.dayCart(date);
       c.side_qtys[s] = (c.side_qtys[s] || 0) + 1;
     },
@@ -752,7 +808,7 @@ function app() {
       const dayMap = new Map(weekdays.map((d) => [d.date, d]));
       Object.keys(this.form.cartByDate || {}).forEach((dateKey) => {
         const d = dayMap.get(dateKey);
-        if (!d) {
+        if (!d || d.can_order === false) {
           delete this.form.cartByDate[dateKey];
           return;
         }
