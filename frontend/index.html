@@ -809,12 +809,13 @@
                   <span x-text="formatCustomOrder(o)"></span>
                 </div>
                 <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/80">
-                  <div class="flex items-center gap-1.5">
+                  <div class="flex items-center gap-1.5 flex-wrap">
                     <button type="button" @click="toggleOrderPayment(o)" :disabled="togglingPaymentId === o.id"
-                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition"
-                      :class="o.payment_status === 'paid' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100' : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'">
-                      <span class="w-1.5 h-1.5 rounded-full" :class="o.payment_status === 'paid' ? 'bg-emerald-500' : 'bg-amber-500'"></span>
-                      <span x-text="o.payment_status === 'paid' ? 'PAID' : 'UNPAID'"></span>
+                      class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer shadow-sm"
+                      :class="o.payment_status === 'paid' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100' : 'bg-amber-50 text-amber-800 border border-amber-300 hover:bg-emerald-600 hover:text-white hover:border-emerald-600'">
+                      <span class="material-symbols-outlined text-[13px]"
+                        x-text="o.payment_status === 'paid' ? 'check_circle' : 'payments'"></span>
+                      <span x-text="togglingPaymentId === o.id ? 'Menyimpan…' : (o.payment_status === 'paid' ? 'PAID' : 'UNPAID • Tandai Paid')"></span>
                     </button>
                     <button x-show="o.payment_proof" type="button" @click="proofModalOrder = o"
                       class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-on-surface hover:bg-slate-200 text-[11px] font-semibold transition">
@@ -892,11 +893,12 @@
                     <td class="py-3 px-2.5 whitespace-nowrap">
                       <div class="flex items-center gap-1.5">
                         <button type="button" @click="toggleOrderPayment(o)" :disabled="togglingPaymentId === o.id"
-                          title="Klik untuk ubah status PAID / UNPAID"
-                          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition"
-                          :class="o.payment_status === 'paid' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100' : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'">
-                          <span class="w-1.5 h-1.5 rounded-full" :class="o.payment_status === 'paid' ? 'bg-emerald-500' : 'bg-amber-500'"></span>
-                          <span x-text="o.payment_status === 'paid' ? 'PAID' : 'UNPAID'"></span>
+                          :title="o.payment_status === 'paid' ? 'Klik untuk ubah ke UNPAID' : 'Klik untuk ubah ke PAID'"
+                          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition cursor-pointer shadow-sm"
+                          :class="o.payment_status === 'paid' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100' : 'bg-amber-50 text-amber-800 border border-amber-300 hover:bg-emerald-600 hover:text-white hover:border-emerald-600'">
+                          <span class="material-symbols-outlined text-[13px]"
+                            x-text="o.payment_status === 'paid' ? 'check_circle' : 'payments'"></span>
+                          <span x-text="togglingPaymentId === o.id ? '…' : (o.payment_status === 'paid' ? 'PAID' : 'UNPAID • Tandai Paid')"></span>
                         </button>
                         <button x-show="o.payment_proof" type="button" @click="proofModalOrder = o" title="Lihat Bukti Bayar"
                           class="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-slate-100 text-on-surface hover:bg-slate-200 text-[11px] font-semibold transition">
@@ -1189,6 +1191,22 @@
           <label class="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Catatan Tambahan</label>
           <input type="text" x-model="editOrder.custom_note" maxlength="200" placeholder="cth : Sambal dipisah..."
             class="field px-3.5 py-2.5" />
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Status Pembayaran</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" @click="editOrder.payment_status = 'unpaid'"
+              class="py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition"
+              :class="editOrder.payment_status !== 'paid' ? 'bg-amber-50 border-amber-400 text-amber-800' : 'bg-white border-slate-200 text-on-surface-variant'">
+              <span class="w-2 h-2 rounded-full bg-amber-500"></span> UNPAID
+            </button>
+            <button type="button" @click="editOrder.payment_status = 'paid'"
+              class="py-2.5 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition"
+              :class="editOrder.payment_status === 'paid' ? 'bg-emerald-50 border-emerald-500 text-emerald-700' : 'bg-white border-slate-200 text-on-surface-variant'">
+              <span class="material-symbols-outlined text-[16px]">check_circle</span> PAID (Lunas)
+            </button>
+          </div>
         </div>
       </form>
 

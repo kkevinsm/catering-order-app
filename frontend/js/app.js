@@ -1420,6 +1420,8 @@ function app() {
         extra_customs: c.extra,
         custom_note: o.custom_note || '',
         payment_method: o.payment_method || 'cash',
+        payment_status: o.payment_status === 'paid' ? 'paid' : 'unpaid',
+        old_payment_status: o.payment_status === 'paid' ? 'paid' : 'unpaid',
       };
       this.editModal = true;
     },
@@ -1470,6 +1472,12 @@ function app() {
       this.editSaving = true;
       try {
         await this.api(`/api/orders/${eo.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+        if (eo.payment_status !== eo.old_payment_status) {
+          await this.api(`/api/orders/${eo.id}/payment`, {
+            method: 'PATCH',
+            body: JSON.stringify({ payment_status: eo.payment_status }),
+          });
+        }
         this.editModal = false;
         this.editOrder = null;
         this.notify(`Pesanan #${String(eo.id).padStart(3, '0')} diperbarui`);
