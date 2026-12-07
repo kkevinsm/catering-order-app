@@ -445,7 +445,7 @@ export async function createOrderAtomic({
 }) {
   await ensureConfigSeeded();
   const supabase = getSupabase();
-  const { data, error } = await supabase.rpc('create_order_atomic', {
+  const baseParams = {
     p_name: name,
     p_floor: floor,
     p_phone: phone,
@@ -459,9 +459,27 @@ export async function createOrderAtomic({
     p_total_price: total_price,
     p_order_date: order_date,
     p_order_date_label: order_date_label,
+  };
+  let { data, error } = await supabase.rpc('create_order_atomic', {
+    ...baseParams,
     p_payment_status: payment_status === 'paid' ? 'paid' : 'unpaid',
     p_payment_proof: payment_proof || '',
   });
+
+  if (error && (error.code === 'PGRST202' || String(error.message || '').includes('Could not find the function'))) {
+    const fallback = await supabase.rpc('create_order_atomic', baseParams);
+    data = fallback.data;
+    error = fallback.error;
+    if (!error && data && data.id && (payment_status === 'paid' || payment_proof)) {
+      await supabase
+        .from('orders')
+        .update({
+          payment_status: payment_status === 'paid' ? 'paid' : 'unpaid',
+          payment_proof: payment_proof || '',
+        })
+        .eq('id', data.id);
+    }
+  }
 
   if (error) {
     throw mapRpcError(error, 'Gagal memproses pesanan');
