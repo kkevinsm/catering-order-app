@@ -246,3 +246,5 @@ GRANT EXECUTE ON FUNCTION public.create_order_atomic(TEXT, TEXT, TEXT, JSONB, JS
 
 REVOKE ALL ON FUNCTION public.update_order_atomic(BIGINT, TEXT, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, TEXT, TEXT, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.update_order_atomic(BIGINT, TEXT, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, TEXT, TEXT, INTEGER, INTEGER) TO service_role;
+
+NOTIFY pgrst, 'reload schema';
