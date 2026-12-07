@@ -994,19 +994,37 @@ function app() {
       this.checkoutOpen = true;
       await this.refreshDynamicQr();
     },
-    async refreshDynamicQr() {
+    refreshDynamicQr() {
       const staticQris = (this.config && this.config.qr_url) || '';
       const dynamicStr = this.buildDynamicQris(staticQris, this.estimatedTotal);
-      if (!dynamicStr || typeof window.QRCode === 'undefined') {
+      if (!dynamicStr || typeof window.qrcode === 'undefined') {
         this.dynamicQrDataUrl = '';
         return;
       }
       try {
-        this.dynamicQrDataUrl = await window.QRCode.toDataURL(dynamicStr, {
-          width: 320,
-          margin: 2,
-          color: { dark: '#0f172a', light: '#ffffff' },
-        });
+        const qr = window.qrcode(0, 'M');
+        qr.addData(dynamicStr);
+        qr.make();
+        const count = qr.getModuleCount();
+        const size = 320;
+        const margin = 16;
+        const cell = Math.floor((size - margin * 2) / count);
+        const actualSize = cell * count + margin * 2;
+        const canvas = document.createElement('canvas');
+        canvas.width = actualSize;
+        canvas.height = actualSize;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, actualSize, actualSize);
+        ctx.fillStyle = '#0f172a';
+        for (let r = 0; r < count; r++) {
+          for (let c = 0; c < count; c++) {
+            if (qr.isDark(r, c)) {
+              ctx.fillRect(margin + c * cell, margin + r * cell, cell, cell);
+            }
+          }
+        }
+        this.dynamicQrDataUrl = canvas.toDataURL('image/png');
       } catch {
         this.dynamicQrDataUrl = '';
       }
