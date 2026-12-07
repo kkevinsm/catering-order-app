@@ -209,7 +209,7 @@
             </div>
             <div class="flex items-center gap-1.5 flex-shrink-0">
               <span x-show="daySelectedCount(d.date) > 0"
-                class="px-2.5 py-1 rounded-full bg-amber-50 border border-primary/25 text-primary text-[11px] font-bold"
+                class="px-2.5 py-1 rounded-full bg-blue-50 border border-primary/25 text-primary text-[11px] font-bold"
                 x-text="daySelectedCount(d.date) + ' dipilih'"></span>
               <span x-show="!d.can_order"
                 class="px-2.5 py-1 rounded-full text-[11px] font-bold"
@@ -591,7 +591,7 @@
               </button>
             </div>
 
-            <div class="p-3.5 rounded-2xl bg-blue-50/75 border border-amber-200/75 space-y-2.5">
+            <div class="p-3.5 rounded-2xl bg-blue-50/75 border border-blue-200/75 space-y-2.5">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-bold text-secondary flex items-center gap-1.5">
                   <span class="material-symbols-outlined text-[16px]">auto_awesome</span>
@@ -602,18 +602,18 @@
                     title="Kembalikan semua harga ke default" class="text-[11px] font-semibold text-secondary hover:underline">
                     Reset Default
                   </button>
-                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white text-secondary border border-amber-200/70"
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white text-secondary border border-blue-200/70"
                     x-text="admin.alacarte_menus.length + ' item'"></span>
                 </div>
               </div>
 
               <div class="space-y-2" x-show="admin.alacarte_menus.length">
                 <template x-for="al in admin.alacarte_menus" :key="al.id">
-                  <div class="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-white border border-amber-200/70 shadow-sm">
+                  <div class="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-white border border-blue-200/70 shadow-sm">
                     <div class="min-w-0">
                       <p class="text-sm font-semibold text-on-surface truncate" x-text="al.title"></p>
                       <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full"
-                        :class="al.category === 'Lauk' ? 'bg-amber-50 text-amber-800' : 'bg-stone-100/80 text-on-surface-variant'"
+                        :class="al.category === 'Lauk' ? 'bg-blue-50 text-blue-800' : 'bg-stone-100/80 text-on-surface-variant'"
                         x-text="al.category === 'Lauk' ? 'Lauk • Pakai kuota' : al.category"></span>
                     </div>
                     <div class="flex items-center gap-1.5 bg-surface-container-low rounded-xl px-2.5 py-1.5 border border-slate-200/80 focus-within:border-primary focus-within:bg-white transition flex-shrink-0">
@@ -734,7 +734,7 @@
                 x-text="shortName(s.name)"></span>: <span x-text="s.count"></span></span>
           </template>
           <template x-for="c in (summary.by_custom_option || []).filter(x => x.count)" :key="'c-' + c.name">
-            <span class="px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 font-semibold"><span
+            <span class="px-3 py-1.5 rounded-full bg-blue-50 text-blue-800 font-semibold"><span
                 x-text="shortName(c.name)"></span>: <span x-text="c.count"></span></span>
           </template>
         </div>
@@ -804,7 +804,7 @@
                     x-text="formatIDR(o.total_price)"></span>
                 </div>
                 <div x-show="hasCustom(o)"
-                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-900 text-xs font-medium">
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-900 text-xs font-medium">
                   <span class="material-symbols-outlined text-[14px]">tune</span>
                   <span x-text="formatCustomOrder(o)"></span>
                 </div>
@@ -891,7 +891,7 @@
                     <td class="py-3 px-2.5 text-on-surface-variant" x-text="formatItemList(o.side_menus) || '-'"></td>
                     <td class="py-3 px-2.5">
                       <span x-show="hasCustom(o)"
-                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 text-amber-900 text-xs font-semibold"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 text-blue-900 text-xs font-semibold"
                         x-text="formatCustomOrder(o)"></span>
                       <span x-show="!hasCustom(o)" class="text-on-surface-variant">-</span>
                     </td>
@@ -1119,7 +1119,7 @@
           <div class="space-y-2">
             <template x-for="a in editMenuOptions('alacarte_menus', 'extra_alacartes')" :key="'ea-' + a">
               <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border"
-                :class="(editOrder.alacarte_qtys[a] || 0) > 0 ? 'bg-blue-50/75 border-amber-300' : 'bg-surface-container-low border-transparent'">
+                :class="(editOrder.alacarte_qtys[a] || 0) > 0 ? 'bg-blue-50/75 border-blue-300' : 'bg-surface-container-low border-transparent'">
                 <div class="min-w-0">
                   <p class="text-sm font-semibold truncate" x-text="shortName(a)"></p>
                   <p class="text-xs text-secondary font-semibold"
@@ -1175,10 +1175,10 @@
           <div class="space-y-2">
             <template x-for="co in editMenuOptions('custom_options', 'extra_customs')" :key="'ec-' + co">
               <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border"
-                :class="(editOrder.custom_qtys[co] || 0) > 0 ? 'bg-blue-50/80 border-amber-300' : 'bg-surface-container-low border-transparent'">
+                :class="(editOrder.custom_qtys[co] || 0) > 0 ? 'bg-blue-50/80 border-blue-300' : 'bg-surface-container-low border-transparent'">
                 <div class="min-w-0">
                   <p class="text-sm font-semibold truncate" x-text="shortName(co)"></p>
-                  <p class="text-xs text-amber-800" x-text="customPriceHint(co)"></p>
+                  <p class="text-xs text-blue-800" x-text="customPriceHint(co)"></p>
                 </div>
                 <div class="flex items-center gap-2 bg-white px-2 py-1 rounded-full border border-slate-200/80">
                   <button type="button" @click="adjEditQty('custom_qtys', co, -1)"
@@ -1188,7 +1188,7 @@
                   <span class="font-head font-bold text-sm min-w-[18px] text-center"
                     x-text="editOrder.custom_qtys[co] || 0"></span>
                   <button type="button" @click="adjEditQty('custom_qtys', co, 1)"
-                    class="w-7 h-7 rounded-full bg-amber-500 text-white flex items-center justify-center">
+                    class="w-7 h-7 rounded-full bg-blue-600 text-white flex items-center justify-center">
                     <span class="material-symbols-outlined text-[15px]">add</span>
                   </button>
                 </div>
@@ -1307,17 +1307,17 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                   <template x-for="co in d.custom_options" :key="'co-' + d.date + '-' + co">
                     <div class="p-2 rounded-xl border flex items-center justify-between gap-2 transition-all"
-                      :class="getCustomQty(co, d.date) > 0 ? 'bg-blue-50/90 border-amber-400 shadow-sm' : 'bg-white border-slate-200/80'">
+                      :class="getCustomQty(co, d.date) > 0 ? 'bg-blue-50/90 border-blue-400 shadow-sm' : 'bg-white border-slate-200/80'">
                       <div class="min-w-0 flex-1 cursor-pointer" @click="tapCustom(co, d.date)">
                         <p class="text-xs font-semibold text-on-surface leading-snug" x-text="menuParts(co).title"></p>
                         <p class="text-[10px] font-semibold"
-                          :class="menuParts(co).priceNum < 0 ? 'text-primary' : (menuParts(co).priceNum > 0 ? 'text-amber-800' : 'text-on-surface-variant')"
+                          :class="menuParts(co).priceNum < 0 ? 'text-primary' : (menuParts(co).priceNum > 0 ? 'text-blue-800' : 'text-on-surface-variant')"
                           x-text="customPriceHint(co)"></p>
                       </div>
                       <template x-if="d.mainCount <= 1">
                         <button type="button" @click="tapCustom(co, d.date)"
                           class="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0 transition"
-                          :class="getCustomQty(co, d.date) > 0 ? 'bg-amber-500 text-white' : 'bg-surface-container-low text-outline'">
+                          :class="getCustomQty(co, d.date) > 0 ? 'bg-blue-600 text-white' : 'bg-surface-container-low text-outline'">
                           <span class="material-symbols-outlined text-[14px]"
                             x-text="getCustomQty(co, d.date) > 0 ? 'check' : 'add'"></span>
                         </button>
@@ -1330,7 +1330,7 @@
                           </button>
                           <span class="font-head font-bold text-[11px] min-w-[14px] text-center" x-text="getCustomQty(co, d.date)"></span>
                           <button type="button" @click="incCustom(co, d.date)" :disabled="getCustomQty(co, d.date) >= d.mainCount"
-                            class="w-5 h-5 rounded-full flex items-center justify-center bg-amber-500 text-white">
+                            class="w-5 h-5 rounded-full flex items-center justify-center bg-blue-600 text-white">
                             <span class="material-symbols-outlined text-[12px]">add</span>
                           </button>
                         </div>
@@ -1431,7 +1431,7 @@
               <div class="flex items-center justify-between gap-2">
                 <label for="proof-upload" class="text-xs font-semibold text-on-surface">Upload Bukti Bayar</label>
                 <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full"
-                  :class="form.payment_proof ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'"
+                  :class="form.payment_proof ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-800'"
                   x-text="form.payment_proof ? 'Status: PAID' : 'Opsional (PAID jika diupload)'"></span>
               </div>
 
@@ -1460,7 +1460,7 @@
 
           <!-- Info Bayar Langsung ke Seller -->
           <div x-show="form.payment_method === 'cash'" x-transition
-            class="p-3.5 rounded-2xl bg-blue-50/70 border border-amber-200/80 flex items-start gap-2.5 text-xs text-amber-900">
+            class="p-3.5 rounded-2xl bg-blue-50/70 border border-blue-200/80 flex items-start gap-2.5 text-xs text-blue-900">
             <span class="material-symbols-outlined text-[18px] flex-shrink-0">info</span>
             <p>Bayar langsung ke seller. Di tabel admin statusnya <b>UNPAID</b> dan akan diubah menjadi <b>PAID</b> setelah admin menerima pembayaran.</p>
           </div>
