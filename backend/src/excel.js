@@ -50,7 +50,7 @@ export async function buildOrdersWorkbook(filterDate = '') {
       custom_items: formatItems(o.custom_items),
       custom_note: o.custom_note || '-',
       payment_method: o.payment_method === 'qris' ? 'QRIS' : 'Langsung ke Seller',
-      payment_status: o.payment_status === 'paid' ? 'PAID' : 'UNPAID',
+      payment_status: o.payment_status === 'paid' ? (o.payment_proof ? 'PAID (Bukti QRIS)' : 'PAID (Manual Admin)') : 'UNPAID',
       quota_used: o.quota_used,
       total_price: o.total_price,
     });

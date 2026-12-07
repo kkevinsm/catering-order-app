@@ -817,6 +817,11 @@
                         x-text="o.payment_status === 'paid' ? 'check_circle' : 'payments'"></span>
                       <span x-text="togglingPaymentId === o.id ? 'Menyimpan…' : (o.payment_status === 'paid' ? 'PAID' : 'UNPAID • Tandai Paid')"></span>
                     </button>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                      :class="o.payment_method === 'qris' ? 'bg-sky-50 text-sky-700 border-sky-200' : 'bg-slate-100 text-slate-700 border-slate-200'"
+                      x-text="o.payment_method === 'qris' ? 'QRIS' : 'Ke Seller'"></span>
+                    <span x-show="o.payment_status === 'paid' && !o.payment_proof"
+                      class="inline-flex items-center px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-semibold">Manual Admin</span>
                     <button x-show="o.payment_proof" type="button" @click="proofModalOrder = o"
                       class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-on-surface hover:bg-slate-200 text-[11px] font-semibold transition">
                       <span class="material-symbols-outlined text-[13px]">receipt</span> Bukti
@@ -906,8 +911,13 @@
                           <span>Bukti</span>
                         </button>
                       </div>
-                      <p class="text-[10px] text-on-surface-variant mt-0.5"
-                        x-text="o.payment_method === 'qris' ? 'QRIS' : 'Ke Seller'"></p>
+                      <div class="flex items-center gap-1 mt-1 flex-wrap">
+                        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border"
+                          :class="o.payment_method === 'qris' ? 'bg-sky-50 text-sky-700 border-sky-200' : 'bg-slate-100 text-slate-700 border-slate-200'"
+                          x-text="o.payment_method === 'qris' ? 'QRIS' : 'Ke Seller'"></span>
+                        <span x-show="o.payment_status === 'paid' && !o.payment_proof"
+                          class="inline-flex items-center px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-semibold">Manual Admin</span>
+                      </div>
                     </td>
                     <td class="py-3 px-2.5 font-head font-bold text-primary whitespace-nowrap"
                       x-text="o.total_price > 0 ? formatIDR(o.total_price) : '-'"></td>
