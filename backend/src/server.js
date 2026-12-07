@@ -11,10 +11,14 @@ import {
   createOrderAtomic,
   deleteAllOrders,
   deleteOrderById,
+  formatIndonesianDateLabel,
   getAllOrders,
+  getIsoDayOfWeek,
   getPublicConfig,
   getRawConfig,
   getSummary,
+  jakartaTodayIso,
+  resolveDayConfig,
   updateConfig,
   updateOrderAtomic,
 } from './db.js';
@@ -144,43 +148,94 @@ app.post('/api/order', orderLimiter, async (req, res) => {
     }
 
     const cfg = await getRawConfig();
-    if (!cfg.is_open) {
-      return res.status(400).json({ error: 'Warung sedang tutup' });
+    const todayIso = jakartaTodayIso();
+
+    const rawDays = Array.isArray(body.days) && body.days.length
+      ? body.days
+      : [{
+          order_date: body.order_date || todayIso,
+          main_menus: body.main_menus,
+          alacarte_menus: body.alacarte_menus,
+          side_menus: body.side_menus,
+          custom_items: body.custom_items,
+        }];
+
+    const prepared = [];
+    const seenDates = new Set();
+
+    for (const d of rawDays) {
+      const order_date = String(d?.order_date || '').trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(order_date)) {
+        return res.status(400).json({ error: 'Format tanggal pesanan tidak valid' });
+      }
+      if (order_date < todayIso) {
+        return res.status(400).json({ error: `Tanggal ${order_date} sudah lewat` });
+      }
+      const dow = getIsoDayOfWeek(order_date);
+      if (dow === 0 || dow === 6) {
+        return res.status(400).json({ error: 'Hari Sabtu & Minggu tidak tersedia untuk pemesanan' });
+      }
+      if (seenDates.has(order_date)) {
+        return res.status(400).json({ error: `Duplikat tanggal pesanan: ${order_date}` });
+      }
+      seenDates.add(order_date);
+
+      const dayCfg = resolveDayConfig(cfg, order_date);
+      if (!cfg.is_open || !dayCfg.is_open) {
+        return res.status(400).json({ error: `Pemesanan untuk ${formatIndonesianDateLabel(order_date)} sedang tutup` });
+      }
+
+      const main_menus = sanitizeItemList(d.main_menus, dayCfg.main_menus);
+      const alacarte_menus = sanitizeItemList(d.alacarte_menus, dayCfg.alacarte_menus);
+      const side_menus = sanitizeItemList(d.side_menus, dayCfg.side_menus);
+      const raw_customs = sanitizeItemList(d.custom_items, dayCfg.custom_options);
+
+      if (!main_menus.length && !alacarte_menus.length && !side_menus.length) {
+        return res.status(400).json({ error: `Pilih minimal 1 menu untuk ${formatIndonesianDateLabel(order_date)}` });
+      }
+
+      const metrics = computeOrderMetrics({
+        main_menus,
+        alacarte_menus,
+        side_menus,
+        custom_items: raw_customs,
+        quotaAlacartes: dayCfg.quota_alacartes,
+      });
+
+      prepared.push({
+        order_date,
+        order_date_label: formatIndonesianDateLabel(order_date),
+        main_menus,
+        alacarte_menus,
+        side_menus,
+        custom_items: metrics.custom_items,
+        quota_used: metrics.quota_used,
+        total_price: metrics.total_price,
+      });
     }
 
-    const main_menus = sanitizeItemList(body.main_menus, cfg.main_menus);
-    const alacarte_menus = sanitizeItemList(body.alacarte_menus, cfg.alacarte_menus);
-    const side_menus = sanitizeItemList(body.side_menus, cfg.side_menus);
-    const raw_customs = sanitizeItemList(body.custom_items, cfg.custom_options);
-
-    if (!main_menus.length && !alacarte_menus.length && !side_menus.length) {
-      return res.status(400).json({ error: 'Pilih minimal 1 menu atau add-on terlebih dahulu' });
+    const createdOrders = [];
+    for (const p of prepared) {
+      const created = await createOrderAtomic({
+        name,
+        floor,
+        phone,
+        main_menus: p.main_menus,
+        alacarte_menus: p.alacarte_menus,
+        side_menus: p.side_menus,
+        custom_items: p.custom_items,
+        custom_note,
+        payment_method,
+        order_date: p.order_date,
+        order_date_label: p.order_date_label,
+        quota_used: p.quota_used,
+        total_price: p.total_price,
+      });
+      createdOrders.push(created);
     }
-
-    const { quota_used, total_price, custom_items } = computeOrderMetrics({
-      main_menus,
-      alacarte_menus,
-      side_menus,
-      custom_items: raw_customs,
-      quotaAlacartes: cfg.quota_alacartes,
-    });
-
-    const createdOrder = await createOrderAtomic({
-      name,
-      floor,
-      phone,
-      main_menus,
-      alacarte_menus,
-      side_menus,
-      custom_items,
-      custom_note,
-      payment_method,
-      quota_used,
-      total_price,
-    });
 
     await broadcastState();
-    return res.status(201).json({ ok: true, order: createdOrder });
+    return res.status(201).json({ ok: true, orders: createdOrders, order: createdOrders[0] });
   } catch (err) {
     const status = err.status || 500;
     return res.status(status).json({ error: err.message || 'Gagal memproses pesanan' });
@@ -318,10 +373,11 @@ app.delete('/api/orders/:id', requireAdmin, async (req, res) => {
   }
 });
 
-app.get('/api/summary', requireAdmin, async (_req, res) => {
+app.get('/api/summary', requireAdmin, async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store');
-    res.json(await getSummary());
+    const filterDate = typeof req.query.date === 'string' ? req.query.date.trim() : '';
+    res.json(await getSummary(filterDate));
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message || 'Gagal mengambil ringkasan' });
   }
@@ -345,6 +401,28 @@ app.post('/api/config', requireAdmin, async (req, res) => {
 
     if (!nextMain.length) {
       return res.status(400).json({ error: 'Minimal 1 menu paket harus tersedia' });
+    }
+
+    let nextDayConfigs = cfg.day_configs || {};
+    if (body.day_configs && typeof body.day_configs === 'object' && !Array.isArray(body.day_configs)) {
+      const cleaned = {};
+      for (const [dateKey, val] of Object.entries(body.day_configs)) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !val || typeof val !== 'object') continue;
+        const dMain = Array.isArray(val.main_menus) ? sanitizeStringArray(val.main_menus) : nextMain;
+        if (!dMain.length) {
+          return res.status(400).json({ error: `Minimal 1 menu paket harus tersedia untuk ${dateKey}` });
+        }
+        cleaned[dateKey] = {
+          is_open: typeof val.is_open === 'boolean' ? val.is_open : nextIsOpen,
+          global_quota:
+            val.global_quota !== undefined ? Math.max(0, Math.floor(Number(val.global_quota) || 0)) : nextQuota,
+          main_menus: dMain,
+          alacarte_menus: Array.isArray(val.alacarte_menus) ? sanitizeStringArray(val.alacarte_menus) : nextAla,
+          side_menus: Array.isArray(val.side_menus) ? sanitizeStringArray(val.side_menus) : nextSide,
+          custom_options: Array.isArray(val.custom_options) ? sanitizeStringArray(val.custom_options) : nextCustom,
+        };
+      }
+      nextDayConfigs = cleaned;
     }
 
     let pinChanged = false;
@@ -373,6 +451,7 @@ app.post('/api/config', requireAdmin, async (req, res) => {
       custom_options: nextCustom,
       order_date_label: nextDateLabel,
       qr_url: nextQr,
+      day_configs: nextDayConfigs,
       pin_hash: nextPinHash,
       pin_salt: nextPinSalt,
       pin_version: nextPinVersion,
@@ -391,9 +470,10 @@ app.post('/api/config', requireAdmin, async (req, res) => {
   }
 });
 
-app.get('/api/export/excel', requireAdmin, async (_req, res) => {
+app.get('/api/export/excel', requireAdmin, async (req, res) => {
   try {
-    const buffer = await buildOrdersWorkbook();
+    const filterDate = typeof req.query.date === 'string' ? req.query.date.trim() : '';
+    const buffer = await buildOrdersWorkbook(filterDate);
     const dateSlug = new Date().toISOString().slice(0, 10);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="mbg-orders-${dateSlug}.xlsx"`);

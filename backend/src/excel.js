@@ -6,8 +6,9 @@ function formatItems(items) {
   return items.map((i) => `${i.qty}x ${i.name}`).join(', ');
 }
 
-export async function buildOrdersWorkbook() {
-  const [orders, summary] = await Promise.all([getAllOrders(), getSummary()]);
+export async function buildOrdersWorkbook(filterDate = '') {
+  const [allOrders, summary] = await Promise.all([getAllOrders(), getSummary(filterDate)]);
+  const orders = filterDate ? allOrders.filter((o) => o.order_date === filterDate) : allOrders;
 
   const wb = new ExcelJS.Workbook();
   wb.creator = 'MBG Ordering System';
@@ -17,6 +18,7 @@ export async function buildOrdersWorkbook() {
   sheet.columns = [
     { header: 'ID', key: 'id', width: 8 },
     { header: 'Waktu', key: 'timestamp', width: 22 },
+    { header: 'Tanggal Menu', key: 'order_date_label', width: 20 },
     { header: 'Nama', key: 'name', width: 22 },
     { header: 'Lantai', key: 'floor', width: 12 },
     { header: 'Nomor HP', key: 'phone', width: 18 },
@@ -36,6 +38,7 @@ export async function buildOrdersWorkbook() {
     sheet.addRow({
       id: `#${String(o.id).padStart(3, '0')}`,
       timestamp: o.timestamp,
+      order_date_label: o.order_date_label || o.order_date || '-',
       name: o.name,
       floor: o.floor || '-',
       phone: o.phone || '-',

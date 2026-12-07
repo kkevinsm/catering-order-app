@@ -20,14 +20,17 @@ function app() {
     by_side_menu: [],
     by_custom_option: [],
   });
-  const freshForm = () => ({
-    name: '',
-    floor: '',
-    phone: '',
+  const freshDayCart = () => ({
     main_qtys: {},
     alacarte_qtys: {},
     side_qtys: {},
     custom_qtys: {},
+  });
+  const freshForm = () => ({
+    name: '',
+    floor: '',
+    phone: '',
+    cartByDate: {},
     custom_note: '',
     payment_method: 'cash',
   });
@@ -37,6 +40,7 @@ function app() {
     activeTab: 'all',
     checkoutOpen: false,
     loading: true,
+    selectedDate: '',
     config: {
       is_open: false,
       global_quota: 0,
@@ -45,6 +49,8 @@ function app() {
       quota_alacartes: [],
       side_menus: [],
       custom_options: [],
+      day_configs: {},
+      days: [],
       qr_url: '',
       used: 0,
       remaining: 0,
@@ -60,6 +66,9 @@ function app() {
     loginError: '',
     shake: false,
     showAdvanced: false,
+    adminSelectedDate: '',
+    adminOrderDateFilter: '',
+    adminDrafts: {},
     admin: {
       is_open: false,
       global_quota: 0,
@@ -88,6 +97,26 @@ function app() {
     deleteTarget: null,
     deletingOrder: false,
 
+    get activeDay() {
+      const days = this.config.days || [];
+      if (!days.length) return null;
+      const found = days.find((d) => d.date === this.selectedDate && !d.isWeekend);
+      return found || days.find((d) => !d.isWeekend) || days[0];
+    },
+    get activeDayMenus() {
+      return this.activeDay || this.config;
+    },
+    get adminActiveDay() {
+      const days = this.config.days || [];
+      if (!days.length) return null;
+      const found = days.find((d) => d.date === this.adminSelectedDate && !d.isWeekend);
+      return found || days.find((d) => !d.isWeekend) || days[0];
+    },
+    get filteredOrders() {
+      if (!this.adminOrderDateFilter) return this.orders || [];
+      return (this.orders || []).filter((o) => o.order_date === this.adminOrderDateFilter);
+    },
+
     get isRealtimeActive() {
       return Boolean(this.config && this.config.is_open && (this.config.remaining || 0) > 0);
     },
@@ -96,33 +125,99 @@ function app() {
       return this.summary.quota > 0 ? Math.min(100, Math.round((this.summary.total / this.summary.quota) * 100)) : 100;
     },
     get orderQuotaPct() {
-      const total = this.config.global_quota || 0;
+      const d = this.activeDayMenus;
+      const total = d.global_quota || 0;
       if (total <= 0) return 0;
-      return Math.min(100, Math.max(0, Math.round(((this.config.remaining || 0) / total) * 100)));
+      return Math.min(100, Math.max(0, Math.round(((d.remaining || 0) / total) * 100)));
+    },
+    dayCart(date = this.selectedDate) {
+      if (!date) return freshDayCart();
+      if (!this.form.cartByDate[date]) {
+        this.form.cartByDate[date] = freshDayCart();
+      }
+      return this.form.cartByDate[date];
     },
     get totalMainQty() {
-      return (this.config.main_menus || []).reduce((sum, m) => sum + (this.form.main_qtys[m] || 0), 0);
+      const c = this.dayCart();
+      return (this.activeDayMenus.main_menus || []).reduce((sum, m) => sum + (c.main_qtys[m] || 0), 0);
     },
     get totalAlacarteQty() {
-      return (this.config.alacarte_menus || []).reduce((sum, a) => sum + (this.form.alacarte_qtys[a] || 0), 0);
+      const c = this.dayCart();
+      return (this.activeDayMenus.alacarte_menus || []).reduce((sum, a) => sum + (c.alacarte_qtys[a] || 0), 0);
     },
     get totalSideQty() {
-      return (this.config.side_menus || []).reduce((sum, s) => sum + (this.form.side_qtys[s] || 0), 0);
+      const c = this.dayCart();
+      return (this.activeDayMenus.side_menus || []).reduce((sum, s) => sum + (c.side_qtys[s] || 0), 0);
     },
     get totalQuotaAlacarteQty() {
-      return (this.config.alacarte_menus || []).reduce(
-        (sum, a) => sum + (this.isQuotaAlacarte(a) ? this.form.alacarte_qtys[a] || 0 : 0),
+      const c = this.dayCart();
+      return (this.activeDayMenus.alacarte_menus || []).reduce(
+        (sum, a) => sum + (this.isQuotaAlacarte(a) ? c.alacarte_qtys[a] || 0 : 0),
         0
       );
     },
     get totalQuotaSelected() {
       return this.totalMainQty + this.totalQuotaAlacarteQty;
     },
+    daySelectedCount(date) {
+      const c = this.form.cartByDate[date];
+      if (!c) return 0;
+      const sumObj = (obj) => Object.values(obj || {}).reduce((s, q) => s + (q > 0 ? q : 0), 0);
+      return sumObj(c.main_qtys) + sumObj(c.alacarte_qtys) + sumObj(c.side_qtys);
+    },
+    get selectedDaysList() {
+      const days = this.config.days || [];
+      const list = [];
+      for (const d of days) {
+        if (d.isWeekend) continue;
+        const c = this.form.cartByDate[d.date];
+        if (!c) continue;
+        const main_menus = (d.main_menus || []).map((name) => ({ name, qty: c.main_qtys[name] || 0 })).filter((x) => x.qty > 0);
+        const alacarte_menus = (d.alacarte_menus || []).map((name) => ({ name, qty: c.alacarte_qtys[name] || 0 })).filter((x) => x.qty > 0);
+        const side_menus = (d.side_menus || []).map((name) => ({ name, qty: c.side_qtys[name] || 0 })).filter((x) => x.qty > 0);
+        const itemCount =
+          main_menus.reduce((s, x) => s + x.qty, 0) +
+          alacarte_menus.reduce((s, x) => s + x.qty, 0) +
+          side_menus.reduce((s, x) => s + x.qty, 0);
+        if (itemCount <= 0) continue;
+        const mainCount = main_menus.reduce((s, x) => s + x.qty, 0);
+        const custom_items = mainCount > 0
+          ? (d.custom_options || []).map((name) => ({ name, qty: Math.min(mainCount, c.custom_qtys[name] || 0) })).filter((x) => x.qty > 0)
+          : [];
+        const quotaSet = new Set(d.quota_alacartes || []);
+        const quota_used = mainCount + alacarte_menus.reduce((s, x) => s + (quotaSet.has(x.name) ? x.qty : 0), 0);
+        const total_price = this.calcMenusTotal(c.main_qtys, c.alacarte_qtys, c.side_qtys, c.custom_qtys, mainCount);
+        list.push({
+          date: d.date,
+          label: d.label,
+          dayShort: d.dayShort,
+          dayNum: d.dayNum,
+          monthShort: d.monthShort,
+          main_menus,
+          alacarte_menus,
+          side_menus,
+          custom_items,
+          custom_options: d.custom_options || [],
+          mainCount,
+          itemCount,
+          quota_used,
+          remaining: d.remaining,
+          total_price,
+        });
+      }
+      return list;
+    },
+    get selectedDaysCount() {
+      return this.selectedDaysList.length;
+    },
     get hasAnyMainOrAlacarte() {
-      return this.totalMainQty > 0 || this.totalAlacarteQty > 0 || this.totalSideQty > 0;
+      return this.totalSelectedCount > 0;
     },
     get totalSelectedCount() {
-      return this.totalMainQty + this.totalAlacarteQty + this.totalSideQty;
+      return this.selectedDaysList.reduce((s, d) => s + d.itemCount, 0);
+    },
+    get hasAnyQuotaExceeded() {
+      return this.selectedDaysList.some((d) => d.quota_used > d.remaining);
     },
     get editTotalMainQty() {
       if (!this.editOrder) return 0;
@@ -160,17 +255,12 @@ function app() {
       return Math.max(0, total);
     },
     get estimatedTotal() {
-      return this.calcMenusTotal(
-        this.form.main_qtys,
-        this.form.alacarte_qtys,
-        this.form.side_qtys,
-        this.form.custom_qtys,
-        this.totalMainQty
-      );
+      return this.selectedDaysList.reduce((s, d) => s + d.total_price, 0);
     },
 
-    isQuotaAlacarte(a) {
-      return (this.config.quota_alacartes || []).includes(a);
+    isQuotaAlacarte(a, dayObj = null) {
+      const list = dayObj ? dayObj.quota_alacartes : this.activeDayMenus.quota_alacartes;
+      return (list || []).includes(a);
     },
 
     extractPrice(raw) {
@@ -393,99 +483,127 @@ function app() {
       return 'Rp ' + Number(n || 0).toLocaleString('id-ID');
     },
 
-    clampCustomQtys() {
-      const max = this.totalMainQty;
-      Object.keys(this.form.custom_qtys).forEach((k) => {
-        if (this.form.custom_qtys[k] > max) this.form.custom_qtys[k] = max;
+    selectDate(d) {
+      if (!d || d.isWeekend) return;
+      this.selectedDate = d.date;
+      if (this.activeTab === 'alacarte' && !(d.alacarte_menus && d.alacarte_menus.length)) this.activeTab = 'all';
+      if (this.activeTab === 'side' && !(d.side_menus && d.side_menus.length)) this.activeTab = 'all';
+    },
+    clearDayCart(date) {
+      if (this.form.cartByDate[date]) {
+        delete this.form.cartByDate[date];
+      }
+      if (!this.hasAnyMainOrAlacarte) this.checkoutOpen = false;
+    },
+    clampCustomQtys(date = this.selectedDate) {
+      const c = this.form.cartByDate[date];
+      if (!c) return;
+      const dayObj = (this.config.days || []).find((d) => d.date === date) || this.activeDayMenus;
+      const max = (dayObj.main_menus || []).reduce((sum, m) => sum + (c.main_qtys[m] || 0), 0);
+      Object.keys(c.custom_qtys || {}).forEach((k) => {
+        if (c.custom_qtys[k] > max) c.custom_qtys[k] = max;
       });
     },
 
-    getMainQty(m) {
-      return this.form.main_qtys[m] || 0;
+    getMainQty(m, date = this.selectedDate) {
+      return (this.form.cartByDate[date]?.main_qtys?.[m]) || 0;
     },
-    incMain(m) {
-      if (this.totalQuotaSelected >= this.config.remaining) return;
-      this.form.main_qtys[m] = (this.form.main_qtys[m] || 0) + 1;
+    incMain(m, date = this.selectedDate) {
+      const d = (this.config.days || []).find((x) => x.date === date) || this.activeDayMenus;
+      const c = this.dayCart(date);
+      const mainQty = (d.main_menus || []).reduce((s, x) => s + (c.main_qtys[x] || 0), 0);
+      const alaQuota = (d.alacarte_menus || []).reduce(
+        (s, x) => s + (this.isQuotaAlacarte(x, d) ? c.alacarte_qtys[x] || 0 : 0),
+        0
+      );
+      if (mainQty + alaQuota >= d.remaining) return;
+      c.main_qtys[m] = (c.main_qtys[m] || 0) + 1;
     },
-    decMain(m) {
-      const cur = this.form.main_qtys[m] || 0;
+    decMain(m, date = this.selectedDate) {
+      const c = this.dayCart(date);
+      const cur = c.main_qtys[m] || 0;
       if (cur > 0) {
-        this.form.main_qtys[m] = cur - 1;
-        this.clampCustomQtys();
+        c.main_qtys[m] = cur - 1;
+        this.clampCustomQtys(date);
       }
     },
 
-    getAlacarteQty(a) {
-      return this.form.alacarte_qtys[a] || 0;
+    getAlacarteQty(a, date = this.selectedDate) {
+      return (this.form.cartByDate[date]?.alacarte_qtys?.[a]) || 0;
     },
-    incAlacarte(a) {
-      if (this.isQuotaAlacarte(a) && this.totalQuotaSelected >= this.config.remaining) return;
-      this.form.alacarte_qtys[a] = (this.form.alacarte_qtys[a] || 0) + 1;
+    incAlacarte(a, date = this.selectedDate) {
+      const d = (this.config.days || []).find((x) => x.date === date) || this.activeDayMenus;
+      const c = this.dayCart(date);
+      if (this.isQuotaAlacarte(a, d)) {
+        const mainQty = (d.main_menus || []).reduce((s, x) => s + (c.main_qtys[x] || 0), 0);
+        const alaQuota = (d.alacarte_menus || []).reduce(
+          (s, x) => s + (this.isQuotaAlacarte(x, d) ? c.alacarte_qtys[x] || 0 : 0),
+          0
+        );
+        if (mainQty + alaQuota >= d.remaining) return;
+      }
+      c.alacarte_qtys[a] = (c.alacarte_qtys[a] || 0) + 1;
     },
-    decAlacarte(a) {
-      const cur = this.form.alacarte_qtys[a] || 0;
-      if (cur > 0) this.form.alacarte_qtys[a] = cur - 1;
+    decAlacarte(a, date = this.selectedDate) {
+      const c = this.dayCart(date);
+      const cur = c.alacarte_qtys[a] || 0;
+      if (cur > 0) c.alacarte_qtys[a] = cur - 1;
     },
 
-    getSideQty(s) {
-      return this.form.side_qtys[s] || 0;
+    getSideQty(s, date = this.selectedDate) {
+      return (this.form.cartByDate[date]?.side_qtys?.[s]) || 0;
     },
-    incSide(s) {
-      this.form.side_qtys[s] = (this.form.side_qtys[s] || 0) + 1;
+    incSide(s, date = this.selectedDate) {
+      const c = this.dayCart(date);
+      c.side_qtys[s] = (c.side_qtys[s] || 0) + 1;
     },
-    decSide(s) {
-      const cur = this.form.side_qtys[s] || 0;
-      if (cur > 0) this.form.side_qtys[s] = cur - 1;
+    decSide(s, date = this.selectedDate) {
+      const c = this.dayCart(date);
+      const cur = c.side_qtys[s] || 0;
+      if (cur > 0) c.side_qtys[s] = cur - 1;
     },
 
-    getCustomQty(co) {
-      return this.form.custom_qtys[co] || 0;
+    getCustomQty(co, date = this.selectedDate) {
+      return (this.form.cartByDate[date]?.custom_qtys?.[co]) || 0;
     },
-    tapCustom(co) {
-      if (this.totalMainQty <= 0) {
+    tapCustom(co, date = this.selectedDate) {
+      const d = (this.config.days || []).find((x) => x.date === date) || this.activeDayMenus;
+      const c = this.dayCart(date);
+      const mainQty = (d.main_menus || []).reduce((s, x) => s + (c.main_qtys[x] || 0), 0);
+      if (mainQty <= 0) {
         return this.notify('Pilih Menu Paket terlebih dahulu untuk custom paket', 'error');
       }
-      if (this.totalMainQty === 1) {
-        this.form.custom_qtys[co] = this.getCustomQty(co) > 0 ? 0 : 1;
+      if (mainQty === 1) {
+        c.custom_qtys[co] = (c.custom_qtys[co] || 0) > 0 ? 0 : 1;
       } else {
-        this.incCustom(co);
+        this.incCustom(co, date);
       }
     },
-    incCustom(co) {
-      if (this.totalMainQty <= 0) {
+    incCustom(co, date = this.selectedDate) {
+      const d = (this.config.days || []).find((x) => x.date === date) || this.activeDayMenus;
+      const c = this.dayCart(date);
+      const mainQty = (d.main_menus || []).reduce((s, x) => s + (c.main_qtys[x] || 0), 0);
+      if (mainQty <= 0) {
         return this.notify('Pilih Menu Paket terlebih dahulu untuk custom paket', 'error');
       }
-      const cur = this.getCustomQty(co);
-      if (cur < this.totalMainQty) this.form.custom_qtys[co] = cur + 1;
+      const cur = c.custom_qtys[co] || 0;
+      if (cur < mainQty) c.custom_qtys[co] = cur + 1;
     },
-    decCustom(co) {
-      const cur = this.getCustomQty(co);
-      if (cur > 0) this.form.custom_qtys[co] = cur - 1;
+    decCustom(co, date = this.selectedDate) {
+      const c = this.dayCart(date);
+      const cur = c.custom_qtys[co] || 0;
+      if (cur > 0) c.custom_qtys[co] = cur - 1;
     },
 
-    orderPreviewText() {
+    dayPreviewText(d) {
       const parts = [];
-      (this.config.main_menus || []).forEach((m) => {
-        const q = this.getMainQty(m);
-        if (q > 0) parts.push(`${q}x ${this.shortName(m)}`);
-      });
-      (this.config.alacarte_menus || []).forEach((a) => {
-        const q = this.getAlacarteQty(a);
-        if (q > 0) parts.push(`${q}x ${this.shortName(a)}`);
-      });
-      (this.config.side_menus || []).forEach((s) => {
-        const q = this.getSideQty(s);
-        if (q > 0) parts.push(`+${q}x ${this.shortName(s)}`);
-      });
-      const customs = [];
-      if (this.totalMainQty > 0) {
-        (this.config.custom_options || []).forEach((co) => {
-          const q = this.getCustomQty(co);
-          if (q > 0) customs.push(q > 1 ? `${q}x ${this.shortName(co)}` : this.shortName(co));
-        });
+      (d.main_menus || []).forEach((m) => parts.push(`${m.qty}x ${this.shortName(m.name)}`));
+      (d.alacarte_menus || []).forEach((a) => parts.push(`${a.qty}x ${this.shortName(a.name)}`));
+      (d.side_menus || []).forEach((s) => parts.push(`+${s.qty}x ${this.shortName(s.name)}`));
+      if (d.custom_items && d.custom_items.length) {
+        const custs = d.custom_items.map((ci) => (ci.qty > 1 ? `${ci.qty}x ${this.shortName(ci.name)}` : this.shortName(ci.name)));
+        parts.push(`[Custom: ${custs.join(', ')}]`);
       }
-      if (this.form.custom_note.trim()) customs.push(this.form.custom_note.trim());
-      if (customs.length) parts.push(`[Custom: ${customs.join(', ')}]`);
       return parts.join(' • ');
     },
 
@@ -608,22 +726,47 @@ function app() {
       c.alacarte_menus = c.alacarte_menus || [];
       c.quota_alacartes = c.quota_alacartes || [];
       c.custom_options = c.custom_options || [];
+      c.days = c.days || [];
+      c.day_configs = c.day_configs || {};
       this.config = c;
-      Object.keys(this.form.main_qtys).forEach((k) => {
-        if (!c.main_menus.includes(k)) delete this.form.main_qtys[k];
+
+      const weekdays = c.days.filter((d) => !d.isWeekend);
+      if (weekdays.length) {
+        if (!this.selectedDate || !weekdays.some((d) => d.date === this.selectedDate)) {
+          const firstOpen = weekdays.find((d) => d.is_open && d.remaining > 0) || weekdays[0];
+          this.selectedDate = firstOpen.date;
+        }
+        if (!this.adminSelectedDate || !weekdays.some((d) => d.date === this.adminSelectedDate)) {
+          this.adminSelectedDate = weekdays[0].date;
+        }
+      }
+
+      const dayMap = new Map(weekdays.map((d) => [d.date, d]));
+      Object.keys(this.form.cartByDate || {}).forEach((dateKey) => {
+        const d = dayMap.get(dateKey);
+        if (!d) {
+          delete this.form.cartByDate[dateKey];
+          return;
+        }
+        const cart = this.form.cartByDate[dateKey];
+        Object.keys(cart.main_qtys || {}).forEach((k) => {
+          if (!d.main_menus.includes(k)) delete cart.main_qtys[k];
+        });
+        Object.keys(cart.alacarte_qtys || {}).forEach((k) => {
+          if (!d.alacarte_menus.includes(k)) delete cart.alacarte_qtys[k];
+        });
+        Object.keys(cart.side_qtys || {}).forEach((k) => {
+          if (!d.side_menus.includes(k)) delete cart.side_qtys[k];
+        });
+        Object.keys(cart.custom_qtys || {}).forEach((k) => {
+          if (!d.custom_options.includes(k)) delete cart.custom_qtys[k];
+        });
+        this.clampCustomQtys(dateKey);
       });
-      Object.keys(this.form.alacarte_qtys).forEach((k) => {
-        if (!c.alacarte_menus.includes(k)) delete this.form.alacarte_qtys[k];
-      });
-      Object.keys(this.form.side_qtys).forEach((k) => {
-        if (!c.side_menus.includes(k)) delete this.form.side_qtys[k];
-      });
-      Object.keys(this.form.custom_qtys).forEach((k) => {
-        if (!c.custom_options.includes(k)) delete this.form.custom_qtys[k];
-      });
-      this.clampCustomQtys();
-      if (this.activeTab === 'alacarte' && !c.alacarte_menus.length) this.activeTab = 'all';
-      if (this.activeTab === 'side' && !c.side_menus.length) this.activeTab = 'all';
+
+      const activeM = this.activeDayMenus;
+      if (this.activeTab === 'alacarte' && !(activeM.alacarte_menus && activeM.alacarte_menus.length)) this.activeTab = 'all';
+      if (this.activeTab === 'side' && !(activeM.side_menus && activeM.side_menus.length)) this.activeTab = 'all';
       if (!this.hasAnyMainOrAlacarte) this.checkoutOpen = false;
       this.syncRealtime();
     },
@@ -682,32 +825,23 @@ function app() {
       const phoneDigits = phoneClean.replace(/\D/g, '');
       if (phoneDigits.length < 8) return this.notify('Nomor HP wajib diisi dengan benar', 'error');
 
-      const main_menus = (this.config.main_menus || [])
-        .map((name) => ({ name, qty: this.getMainQty(name) }))
-        .filter((x) => x.qty > 0);
-      const alacarte_menus = (this.config.alacarte_menus || [])
-        .map((name) => ({ name, qty: this.getAlacarteQty(name) }))
-        .filter((x) => x.qty > 0);
-      const side_menus = (this.config.side_menus || [])
-        .map((name) => ({ name, qty: this.getSideQty(name) }))
-        .filter((x) => x.qty > 0);
+      const days = this.selectedDaysList.map((d) => ({
+        order_date: d.date,
+        main_menus: d.main_menus,
+        alacarte_menus: d.alacarte_menus,
+        side_menus: d.side_menus,
+        custom_items: d.custom_items,
+      }));
 
-      if (!main_menus.length && !alacarte_menus.length && !side_menus.length) {
+      if (!days.length) {
         return this.notify('Pilih minimal 1 menu atau add-on terlebih dahulu', 'error');
       }
-
-      const custom_items = main_menus.length
-        ? (this.config.custom_options || []).map((name) => ({ name, qty: this.getCustomQty(name) })).filter((x) => x.qty > 0)
-        : [];
 
       const payload = {
         name: this.toTitleCaseName(this.form.name),
         floor: this.formatFloorInput(this.form.floor),
         phone: phoneClean,
-        main_menus,
-        alacarte_menus,
-        side_menus,
-        custom_items,
+        days,
         custom_note: this.form.custom_note.trim(),
         payment_method: this.form.payment_method,
       };
@@ -715,7 +849,8 @@ function app() {
       this.submitting = true;
       try {
         const res = await this.api('/api/order', { method: 'POST', body: JSON.stringify(payload) });
-        this.notify(`Terima kasih, ${res.order.name}!`);
+        const count = Array.isArray(res.orders) ? res.orders.length : 1;
+        this.notify(count > 1 ? `Terima kasih, ${res.order.name}! (${count} hari dipesan)` : `Terima kasih, ${res.order.name}!`);
         this.form = freshForm();
         this.checkoutOpen = false;
         this.activeTab = 'all';
@@ -796,26 +931,87 @@ function app() {
       const name = this.toTitleCaseMenu(row.name || '');
       return name ? `${name} - ${items}` : items;
     },
+    loadAdminDayForm(date) {
+      const d = (this.config.days || []).find((x) => x.date === date) || this.config;
+      const draft = this.adminDrafts[date];
+      if (draft) {
+        Object.assign(this.admin, {
+          is_open: draft.is_open,
+          global_quota: draft.global_quota,
+          main_menus: this.toMainMenuRows(draft.main_menus),
+          alacarte_menus: this.toAlacarteRows(draft.alacarte_menus),
+          side_menus: toRows(draft.side_menus),
+          custom_options: toRows(draft.custom_options),
+        });
+      } else {
+        Object.assign(this.admin, {
+          is_open: d.is_open,
+          global_quota: d.global_quota,
+          main_menus: this.toMainMenuRows(d.main_menus),
+          alacarte_menus: this.toAlacarteRows(d.alacarte_menus),
+          side_menus: toRows(d.side_menus),
+          custom_options: toRows(d.custom_options),
+        });
+      }
+      if (!this.admin.alacarte_menus.length) this.syncAdminAlacarte(false);
+    },
+    syncCurrentAdminToDraft() {
+      if (!this.adminSelectedDate) return;
+      this.syncAdminAlacarte(false);
+      this.adminDrafts[this.adminSelectedDate] = {
+        is_open: Boolean(this.admin.is_open),
+        global_quota: Math.max(0, parseInt(this.admin.global_quota, 10) || 0),
+        main_menus: this.admin.main_menus.map((i) => this.formatMainMenuRow(i)).filter(Boolean),
+        alacarte_menus: this.admin.alacarte_menus.map((a) => this.formatMenuWithPrice(a.title, a.price)).filter(Boolean),
+        side_menus: this.admin.side_menus.map((i) => this.toTitleCaseMenu(i.value)).filter(Boolean),
+        custom_options: this.admin.custom_options.map((i) => this.toTitleCaseMenu(i.value)).filter(Boolean),
+      };
+    },
+    selectAdminDate(d) {
+      if (!d || d.isWeekend) return;
+      this.syncCurrentAdminToDraft();
+      this.adminSelectedDate = d.date;
+      this.loadAdminDayForm(d.date);
+    },
+    copyAdminDayToAllWeekdays() {
+      this.syncCurrentAdminToDraft();
+      const src = this.adminDrafts[this.adminSelectedDate];
+      if (!src || !src.main_menus.length) {
+        return this.notify('Minimal 1 menu paket harus diisi sebelum disalin', 'error');
+      }
+      (this.config.days || []).forEach((d) => {
+        if (!d.isWeekend) {
+          this.adminDrafts[d.date] = JSON.parse(JSON.stringify(src));
+        }
+      });
+      this.notify('Menu & kuota disalin ke semua hari kerja (Sen–Jum). Klik Simpan Konfigurasi untuk menerapkan.');
+    },
+    async setAdminOrderFilter(date) {
+      this.adminOrderDateFilter = date || '';
+      if (!this.authed) return;
+      try {
+        const qs = this.adminOrderDateFilter ? '?date=' + encodeURIComponent(this.adminOrderDateFilter) : '';
+        this.summary = await this.api('/api/summary' + qs);
+      } catch (e) {
+        this.notify(e.message, 'error');
+      }
+    },
     async refreshAdmin(manual = false, syncForm = true) {
       if (!this.authed) return;
       this.refreshing = true;
       try {
-        const [orders, summary] = await Promise.all([this.api('/api/orders'), this.api('/api/summary')]);
+        const qs = this.adminOrderDateFilter ? '?date=' + encodeURIComponent(this.adminOrderDateFilter) : '';
+        const [orders, summary] = await Promise.all([this.api('/api/orders'), this.api('/api/summary' + qs)]);
         this.orders = orders;
         this.summary = summary;
         await this.loadConfig();
-        this.admin.is_open = this.config.is_open;
         if (syncForm) {
-          Object.assign(this.admin, {
-            global_quota: this.config.global_quota,
-            main_menus: this.toMainMenuRows(this.config.main_menus),
-            alacarte_menus: this.toAlacarteRows(this.config.alacarte_menus),
-            side_menus: toRows(this.config.side_menus),
-            custom_options: toRows(this.config.custom_options),
-            qr_url: this.config.qr_url,
-            new_pin: '',
-          });
-          if (!this.admin.alacarte_menus.length) this.syncAdminAlacarte(false);
+          this.adminDrafts = {};
+          this.admin.qr_url = this.config.qr_url;
+          this.admin.new_pin = '';
+          const targetDate = this.adminSelectedDate || (this.adminActiveDay && this.adminActiveDay.date) || '';
+          this.adminSelectedDate = targetDate;
+          this.loadAdminDayForm(targetDate);
         }
         if (manual) this.notify('Data diperbarui');
       } catch (e) {
@@ -846,11 +1042,11 @@ function app() {
       this.admin.global_quota = q;
       this.quotaSyncStatus = 'saving';
       try {
-        await this.api('/api/config', { method: 'POST', body: JSON.stringify({ global_quota: q }) });
-        this.summary.quota = q;
-        this.summary.remaining = Math.max(0, q - (this.summary.total || 0));
-        this.config.global_quota = q;
-        this.config.remaining = this.summary.remaining;
+        this.syncCurrentAdminToDraft();
+        const day_configs = this.buildDayConfigsPayload();
+        await this.api('/api/config', { method: 'POST', body: JSON.stringify({ global_quota: q, day_configs }) });
+        await this.loadConfig();
+        await this.setAdminOrderFilter(this.adminOrderDateFilter);
         this.syncRealtime();
         this.quotaSyncStatus = 'saved';
         setTimeout(() => {
@@ -866,11 +1062,12 @@ function app() {
       this.togglingOpen = true;
       this.admin.is_open = next;
       try {
-        await this.api('/api/config', { method: 'POST', body: JSON.stringify({ is_open: next }) });
-        this.config.is_open = next;
-        this.summary.is_open = next;
+        this.syncCurrentAdminToDraft();
+        const day_configs = this.buildDayConfigsPayload();
+        await this.api('/api/config', { method: 'POST', body: JSON.stringify({ is_open: true, day_configs }) });
+        await this.loadConfig();
         this.syncRealtime();
-        this.notify(next ? 'Status: Buka' : 'Status: Tutup');
+        this.notify(next ? `${this.adminActiveDay?.dayName || 'Hari ini'}: Buka` : `${this.adminActiveDay?.dayName || 'Hari ini'}: Tutup`);
       } catch (e) {
         this.admin.is_open = !next;
         this.notify(e.message, 'error');
@@ -878,17 +1075,39 @@ function app() {
         this.togglingOpen = false;
       }
     },
+    buildDayConfigsPayload() {
+      const out = {};
+      (this.config.days || []).forEach((d) => {
+        if (d.isWeekend) return;
+        const src = this.adminDrafts[d.date] || d;
+        out[d.date] = {
+          is_open: Boolean(src.is_open),
+          global_quota: Math.max(0, parseInt(src.global_quota, 10) || 0),
+          main_menus: src.main_menus || [],
+          alacarte_menus: src.alacarte_menus || [],
+          side_menus: src.side_menus || [],
+          custom_options: src.custom_options || [],
+        };
+      });
+      return out;
+    },
     async saveConfig() {
-      this.syncAdminAlacarte(false);
+      this.syncCurrentAdminToDraft();
+      const currentDraft = this.adminDrafts[this.adminSelectedDate];
+      if (!currentDraft || !currentDraft.main_menus.length) {
+        return this.notify('Minimal 1 menu paket', 'error');
+      }
+      const day_configs = this.buildDayConfigsPayload();
       const payload = {
-        global_quota: Math.max(0, parseInt(this.admin.global_quota, 10) || 0),
-        main_menus: this.admin.main_menus.map((i) => this.formatMainMenuRow(i)).filter(Boolean),
-        alacarte_menus: this.admin.alacarte_menus.map((a) => this.formatMenuWithPrice(a.title, a.price)).filter(Boolean),
-        side_menus: this.admin.side_menus.map((i) => this.toTitleCaseMenu(i.value)).filter(Boolean),
-        custom_options: this.admin.custom_options.map((i) => this.toTitleCaseMenu(i.value)).filter(Boolean),
+        is_open: true,
+        global_quota: currentDraft.global_quota,
+        main_menus: currentDraft.main_menus,
+        alacarte_menus: currentDraft.alacarte_menus,
+        side_menus: currentDraft.side_menus,
+        custom_options: currentDraft.custom_options,
+        day_configs,
         qr_url: this.admin.qr_url || '',
       };
-      if (!payload.main_menus.length) return this.notify('Minimal 1 menu paket', 'error');
       if (this.admin.new_pin) {
         if (!/^\d{6}$/.test(this.admin.new_pin)) return this.notify('PIN baru harus 6 digit angka', 'error');
         payload.admin_pin = this.admin.new_pin;
@@ -1034,7 +1253,8 @@ function app() {
     async exportExcel() {
       this.exporting = true;
       try {
-        const res = await this.api('/api/export/excel', { raw: true });
+        const qs = this.adminOrderDateFilter ? '?date=' + encodeURIComponent(this.adminOrderDateFilter) : '';
+        const res = await this.api('/api/export/excel' + qs, { raw: true });
         const blob = await res.blob();
         const cd = res.headers.get('content-disposition') || '';
         const name = (cd.match(/filename="?([^"]+)"?/) || [])[1] || 'mbg-orders.xlsx';
@@ -1068,9 +1288,17 @@ function app() {
         .find((p) => p && !nonLaukRe.test(p));
       return found ? found.replace(/^lauk\s+/i, '').trim() : '';
     },
+    rekapDateLabel() {
+      if (this.adminOrderDateFilter) {
+        const d = (this.config.days || []).find((x) => x.date === this.adminOrderDateFilter);
+        return d ? d.label : this.adminOrderDateFilter;
+      }
+      return 'Semua Hari';
+    },
     rekapDapurText() {
-      const lines = ['*REKAP DAPUR MBG*', '📅 ' + this.orderDateLabel(), ''];
-      if (!this.orders || !this.orders.length) {
+      const lines = ['*REKAP DAPUR MBG*', '📅 ' + this.rekapDateLabel(), ''];
+      const ordersList = this.filteredOrders;
+      if (!ordersList || !ordersList.length) {
         lines.push('_Belum ada pesanan masuk._');
         return lines.join('\n');
       }
@@ -1134,7 +1362,7 @@ function app() {
         return `${who} [${customQty} Porsi]`;
       };
 
-      [...this.orders].reverse().forEach((o) => {
+      [...ordersList].reverse().forEach((o) => {
         (o.main_menus || []).forEach((m) => {
           totalPaket += m.qty;
           const k = resolveDishKey(m.name);
@@ -1181,7 +1409,7 @@ function app() {
 
       const sideMap = new Map();
       const pcsRe = /^(.+?)\s+(\d+)\s*pcs$/i;
-      [...this.orders].reverse().forEach((o) => {
+      [...ordersList].reverse().forEach((o) => {
         (o.side_menus || []).forEach((s) => {
           const clean = this.shortName(s.name);
           const pm = clean.match(pcsRe);
@@ -1260,15 +1488,17 @@ function app() {
     },
     rekapWAGText() {
       const s = this.summary;
-      const lines = [`*LIST PESANAN MBG — ${this.orderDateLabel()}*`, `Slot Terisi: *${s.total} / ${s.quota}*`, ''];
-      if (!this.orders.length) {
+      const ordersList = this.filteredOrders;
+      const lines = [`*LIST PESANAN MBG — ${this.rekapDateLabel()}*`, `Slot Terisi: *${s.total} / ${s.quota}*`, ''];
+      if (!ordersList.length) {
         lines.push('1. _Belum ada pesanan_');
         return lines.join('\n');
       }
       const fmtWAGItems = (items) =>
         (items || []).map((it) => (it.qty > 1 ? `${this.shortName(it.name)} (${it.qty})` : this.shortName(it.name)));
 
-      [...this.orders].reverse().forEach((o, i) => {
+      [...ordersList].reverse().forEach((o, i) => {
+        const dayPrefix = !this.adminOrderDateFilter && o.order_date_label ? `[${o.order_date_label.split(',')[0]}] ` : '';
         const parts = [...fmtWAGItems(o.main_menus), ...fmtWAGItems(o.alacarte_menus), ...fmtWAGItems(o.side_menus)];
         const custs = [];
         if (Array.isArray(o.custom_items) && o.custom_items.length) {
@@ -1278,7 +1508,7 @@ function app() {
         }
         if (o.custom_note && o.custom_note.trim()) custs.push(o.custom_note.trim());
         const custText = custs.length ? ` _(${custs.join(', ')})_` : '';
-        lines.push(`${i + 1}. ${this.buyerWAGLabel(o)} : ${parts.join(' + ')}${custText}`);
+        lines.push(`${i + 1}. ${dayPrefix}${this.buyerWAGLabel(o)} : ${parts.join(' + ')}${custText}`);
       });
       return lines.join('\n');
     },

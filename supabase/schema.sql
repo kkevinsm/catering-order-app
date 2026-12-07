@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS public.config (
   custom_options JSONB NOT NULL DEFAULT '[]'::jsonb,
   order_date_label TEXT NOT NULL DEFAULT '',
   qr_url TEXT NOT NULL DEFAULT '',
+  day_configs JSONB NOT NULL DEFAULT '{}'::jsonb,
   pin_hash TEXT NOT NULL,
   pin_salt TEXT NOT NULL,
   pin_version INTEGER NOT NULL DEFAULT 1,
@@ -31,11 +32,18 @@ CREATE TABLE IF NOT EXISTS public.orders (
   custom_items JSONB NOT NULL DEFAULT '[]'::jsonb,
   custom_note TEXT NOT NULL DEFAULT '',
   payment_method TEXT NOT NULL DEFAULT 'cash',
+  order_date TEXT NOT NULL DEFAULT '',
+  order_date_label TEXT NOT NULL DEFAULT '',
   quota_used INTEGER NOT NULL DEFAULT 0,
   total_price INTEGER NOT NULL DEFAULT 0
 );
 
+ALTER TABLE public.config ADD COLUMN IF NOT EXISTS day_configs JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS order_date TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS order_date_label TEXT NOT NULL DEFAULT '';
+
 CREATE INDEX IF NOT EXISTS idx_orders_id_desc ON public.orders (id DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_order_date ON public.orders (order_date);
 
 -- Aktifkan Row Level Security (RLS) agar tabel tidak bisa diakses langsung via anon key.
 -- Backend Express menggunakan SUPABASE_SERVICE_ROLE_KEY yang otomatis melewati RLS.
@@ -45,6 +53,7 @@ ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
 -- ============================================================================
 -- Atomic Order Creation (mencegah race condition kuota pada serverless/concurrent)
 -- ============================================================================
+DROP FUNCTION IF EXISTS public.create_order_atomic(TEXT, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, TEXT, TEXT, INTEGER, INTEGER);
 CREATE OR REPLACE FUNCTION public.create_order_atomic(
   p_name TEXT,
   p_floor TEXT,
@@ -56,7 +65,9 @@ CREATE OR REPLACE FUNCTION public.create_order_atomic(
   p_custom_note TEXT,
   p_payment_method TEXT,
   p_quota_used INTEGER,
-  p_total_price INTEGER
+  p_total_price INTEGER,
+  p_order_date TEXT DEFAULT '',
+  p_order_date_label TEXT DEFAULT ''
 )
 RETURNS public.orders
 LANGUAGE plpgsql
@@ -66,13 +77,15 @@ AS $$
 DECLARE
   v_is_open BOOLEAN;
   v_global_quota INTEGER;
+  v_day_configs JSONB;
+  v_day_cfg JSONB;
   v_used INTEGER;
   v_remaining INTEGER;
   v_order public.orders;
 BEGIN
   -- Kunci baris config agar transaksi order berjalan serial & aman dari race condition
-  SELECT is_open, global_quota
-    INTO v_is_open, v_global_quota
+  SELECT is_open, global_quota, COALESCE(day_configs, '{}'::jsonb)
+    INTO v_is_open, v_global_quota, v_day_configs
     FROM public.config
    WHERE id = 1
      FOR UPDATE;
@@ -81,19 +94,30 @@ BEGIN
     RAISE EXCEPTION 'Konfigurasi warung belum tersedia' USING ERRCODE = 'P0002';
   END IF;
 
+  IF COALESCE(p_order_date, '') <> '' AND (v_day_configs ? p_order_date) THEN
+    v_day_cfg := v_day_configs -> p_order_date;
+    IF v_day_cfg ? 'is_open' THEN
+      v_is_open := COALESCE((v_day_cfg ->> 'is_open')::BOOLEAN, v_is_open);
+    END IF;
+    IF v_day_cfg ? 'global_quota' THEN
+      v_global_quota := COALESCE((v_day_cfg ->> 'global_quota')::INTEGER, v_global_quota);
+    END IF;
+  END IF;
+
   IF NOT v_is_open THEN
-    RAISE EXCEPTION 'Warung sedang tutup' USING ERRCODE = 'P0001';
+    RAISE EXCEPTION 'Pemesanan untuk hari tersebut sedang tutup' USING ERRCODE = 'P0001';
   END IF;
 
   SELECT COALESCE(SUM(quota_used), 0)::INTEGER
     INTO v_used
-    FROM public.orders;
+    FROM public.orders
+   WHERE (COALESCE(p_order_date, '') = '' OR order_date = p_order_date);
 
   v_remaining := GREATEST(0, v_global_quota - v_used);
 
   IF p_quota_used > v_remaining THEN
     IF v_remaining <= 0 THEN
-      RAISE EXCEPTION 'Maaf, kuota hari ini sudah habis (Sold Out).' USING ERRCODE = 'P0003';
+      RAISE EXCEPTION 'Maaf, kuota untuk hari tersebut sudah habis (Sold Out).' USING ERRCODE = 'P0003';
     ELSE
       RAISE EXCEPTION 'Sisa kuota tinggal % porsi. Kurangi jumlah pesanan Anda.', v_remaining USING ERRCODE = 'P0003';
     END IF;
@@ -102,7 +126,8 @@ BEGIN
   INSERT INTO public.orders (
     timestamp, name, floor, phone,
     main_menus, alacarte_menus, side_menus, custom_items,
-    custom_note, payment_method, quota_used, total_price
+    custom_note, payment_method, order_date, order_date_label,
+    quota_used, total_price
   ) VALUES (
     now(), p_name, p_floor, p_phone,
     COALESCE(p_main_menus, '[]'::jsonb),
@@ -111,6 +136,8 @@ BEGIN
     COALESCE(p_custom_items, '[]'::jsonb),
     COALESCE(p_custom_note, ''),
     COALESCE(p_payment_method, 'cash'),
+    COALESCE(p_order_date, ''),
+    COALESCE(p_order_date_label, ''),
     p_quota_used,
     p_total_price
   )
@@ -123,6 +150,7 @@ $$;
 -- ============================================================================
 -- Atomic Order Update (Admin edit pesanan sambil menjaga batas global_quota)
 -- ============================================================================
+DROP FUNCTION IF EXISTS public.update_order_atomic(BIGINT, TEXT, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, TEXT, TEXT, INTEGER, INTEGER);
 CREATE OR REPLACE FUNCTION public.update_order_atomic(
   p_id BIGINT,
   p_name TEXT,
@@ -144,11 +172,14 @@ SET search_path = public
 AS $$
 DECLARE
   v_global_quota INTEGER;
+  v_day_configs JSONB;
+  v_day_cfg JSONB;
+  v_order_date TEXT;
   v_other_used INTEGER;
   v_order public.orders;
 BEGIN
-  SELECT global_quota
-    INTO v_global_quota
+  SELECT global_quota, COALESCE(day_configs, '{}'::jsonb)
+    INTO v_global_quota, v_day_configs
     FROM public.config
    WHERE id = 1
      FOR UPDATE;
@@ -157,18 +188,26 @@ BEGIN
     RAISE EXCEPTION 'Konfigurasi warung belum tersedia' USING ERRCODE = 'P0002';
   END IF;
 
-  PERFORM 1 FROM public.orders WHERE id = p_id FOR UPDATE;
+  SELECT order_date INTO v_order_date FROM public.orders WHERE id = p_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Pesanan tidak ditemukan' USING ERRCODE = 'P0002';
+  END IF;
+
+  IF COALESCE(v_order_date, '') <> '' AND (v_day_configs ? v_order_date) THEN
+    v_day_cfg := v_day_configs -> v_order_date;
+    IF v_day_cfg ? 'global_quota' THEN
+      v_global_quota := COALESCE((v_day_cfg ->> 'global_quota')::INTEGER, v_global_quota);
+    END IF;
   END IF;
 
   SELECT COALESCE(SUM(quota_used), 0)::INTEGER
     INTO v_other_used
     FROM public.orders
-   WHERE id <> p_id;
+   WHERE id <> p_id
+     AND (COALESCE(v_order_date, '') = '' OR order_date = v_order_date);
 
   IF (v_other_used + p_quota_used) > v_global_quota THEN
-    RAISE EXCEPTION 'Total kuota terpakai (%) melebihi kuota global (%)',
+    RAISE EXCEPTION 'Total kuota terpakai (%) melebihi kuota hari ini (%)',
       (v_other_used + p_quota_used), v_global_quota
       USING ERRCODE = 'P0003';
   END IF;
@@ -193,8 +232,8 @@ END;
 $$;
 
 -- Batasi eksekusi RPC atomik hanya untuk service_role (backend Express)
-REVOKE ALL ON FUNCTION public.create_order_atomic(TEXT, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, TEXT, TEXT, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.create_order_atomic(TEXT, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, TEXT, TEXT, INTEGER, INTEGER) TO service_role;
+REVOKE ALL ON FUNCTION public.create_order_atomic(TEXT, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, TEXT, TEXT, INTEGER, INTEGER, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_order_atomic(TEXT, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, TEXT, TEXT, INTEGER, INTEGER, TEXT, TEXT) TO service_role;
 
 REVOKE ALL ON FUNCTION public.update_order_atomic(BIGINT, TEXT, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, TEXT, TEXT, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.update_order_atomic(BIGINT, TEXT, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, TEXT, TEXT, INTEGER, INTEGER) TO service_role;
