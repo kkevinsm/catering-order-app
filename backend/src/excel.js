@@ -27,6 +27,8 @@ export async function buildOrdersWorkbook(filterDate = '') {
     { header: 'Add-ons', key: 'side_menus', width: 28 },
     { header: 'Custom', key: 'custom_items', width: 26 },
     { header: 'Catatan', key: 'custom_note', width: 26 },
+    { header: 'Metode Bayar', key: 'payment_method', width: 16 },
+    { header: 'Status Bayar', key: 'payment_status', width: 14 },
     { header: 'Kuota', key: 'quota_used', width: 10 },
     { header: 'Total (Rp)', key: 'total_price', width: 15 },
   ];
@@ -47,6 +49,8 @@ export async function buildOrdersWorkbook(filterDate = '') {
       side_menus: formatItems(o.side_menus),
       custom_items: formatItems(o.custom_items),
       custom_note: o.custom_note || '-',
+      payment_method: o.payment_method === 'qris' ? 'QRIS' : 'Langsung ke Seller',
+      payment_status: o.payment_status === 'paid' ? 'PAID' : 'UNPAID',
       quota_used: o.quota_used,
       total_price: o.total_price,
     });

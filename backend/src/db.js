@@ -32,6 +32,8 @@ function getSupabase() {
 const DAYS_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const DAYS_SHORT_ID = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 const MONTHS_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const DEFAULT_QRIS_STATIC =
+  '00020101021126590013ID.CO.BNI.WWW011893600009155940447602096151316430303UMI51440014ID.CO.QRIS.WWW0215ID10266570408160303UMI5204581253033605802ID5913Masakan Tante6013JAKARTA TIMUR61051312062070703A0163048C8B';
 
 export function jakartaTodayIso() {
   return new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
@@ -138,7 +140,7 @@ async function seedDefaultConfig() {
       side_menus: defaultSide,
       custom_options: defaultCustom,
       order_date_label: defaultDateLabel(),
-      qr_url: '',
+      qr_url: DEFAULT_QRIS_STATIC,
       pin_hash: hash,
       pin_salt: salt,
       pin_version: 1,
@@ -195,7 +197,7 @@ export async function getRawConfig() {
     custom_options,
     day_configs,
     order_date_label: row.order_date_label || defaultDateLabel(),
-    qr_url: row.qr_url || '',
+    qr_url: row.qr_url || DEFAULT_QRIS_STATIC,
     pin_hash: row.pin_hash,
     pin_salt: row.pin_salt,
     pin_version: Number(row.pin_version) || 1,
@@ -305,6 +307,8 @@ export function parseOrderRow(row) {
     custom_items: parseJsonArray(row.custom_items),
     custom_note: row.custom_note || '',
     payment_method: row.payment_method || 'cash',
+    payment_status: row.payment_status === 'paid' ? 'paid' : 'unpaid',
+    payment_proof: row.payment_proof || '',
     order_date: row.order_date || '',
     order_date_label: row.order_date_label || '',
     quota_used: Number(row.quota_used) || 0,
@@ -331,6 +335,8 @@ export async function createOrderAtomic({
   custom_items,
   custom_note,
   payment_method,
+  payment_status = 'unpaid',
+  payment_proof = '',
   order_date = '',
   order_date_label = '',
   quota_used,
@@ -352,6 +358,8 @@ export async function createOrderAtomic({
     p_total_price: total_price,
     p_order_date: order_date,
     p_order_date_label: order_date_label,
+    p_payment_status: payment_status === 'paid' ? 'paid' : 'unpaid',
+    p_payment_proof: payment_proof || '',
   });
 
   if (error) {
@@ -398,6 +406,23 @@ export async function updateOrderAtomic(
     throw mapRpcError(error, 'Gagal memperbarui pesanan');
   }
 
+  return parseOrderRow(data);
+}
+
+export async function updateOrderPaymentStatus(id, payment_status) {
+  const supabase = getSupabase();
+  const nextStatus = payment_status === 'paid' ? 'paid' : 'unpaid';
+  const { data, error } = await supabase
+    .from('orders')
+    .update({ payment_status: nextStatus })
+    .eq('id', id)
+    .select('*')
+    .single();
+  if (error || !data) {
+    const err = new Error(`Gagal memperbarui status pembayaran: ${error?.message || 'Pesanan tidak ditemukan'}`);
+    err.status = error?.code === 'PGRST116' ? 404 : 500;
+    throw err;
+  }
   return parseOrderRow(data);
 }
 

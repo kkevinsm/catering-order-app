@@ -21,6 +21,7 @@ import {
   resolveDayConfig,
   updateConfig,
   updateOrderAtomic,
+  updateOrderPaymentStatus,
 } from './db.js';
 import {
   createSessionToken,
@@ -141,6 +142,16 @@ app.post('/api/order', orderLimiter, async (req, res) => {
     const phone = String(body.phone || '').replace(/[^0-9+]/g, '').slice(0, 18);
     const custom_note = String(body.custom_note || '').trim().slice(0, 200);
     const payment_method = body.payment_method === 'qris' ? 'qris' : 'cash';
+    const rawProof = typeof body.payment_proof === 'string' ? body.payment_proof.trim() : '';
+    const isValidProof = /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(rawProof);
+    if (rawProof && !isValidProof) {
+      return res.status(400).json({ error: 'Format bukti pembayaran tidak valid (gunakan gambar PNG/JPG/WEBP)' });
+    }
+    if (rawProof.length > 1_000_000) {
+      return res.status(400).json({ error: 'Ukuran bukti pembayaran terlalu besar (maks ~750KB)' });
+    }
+    const payment_proof = rawProof;
+    const payment_status = payment_proof ? 'paid' : 'unpaid';
 
     if (!name) return res.status(400).json({ error: 'Nama pemesan wajib diisi' });
     if (phone.replace(/\D/g, '').length < 8) {
@@ -226,6 +237,8 @@ app.post('/api/order', orderLimiter, async (req, res) => {
         custom_items: p.custom_items,
         custom_note,
         payment_method,
+        payment_status,
+        payment_proof,
         order_date: p.order_date,
         order_date_label: p.order_date_label,
         quota_used: p.quota_used,
@@ -311,6 +324,16 @@ app.put('/api/orders/:id', requireAdmin, async (req, res) => {
     const phone = String(body.phone || '').replace(/[^0-9+]/g, '').slice(0, 18);
     const custom_note = String(body.custom_note || '').trim().slice(0, 200);
     const payment_method = body.payment_method === 'qris' ? 'qris' : 'cash';
+    const rawProof = typeof body.payment_proof === 'string' ? body.payment_proof.trim() : '';
+    const isValidProof = /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(rawProof);
+    if (rawProof && !isValidProof) {
+      return res.status(400).json({ error: 'Format bukti pembayaran tidak valid (gunakan gambar PNG/JPG/WEBP)' });
+    }
+    if (rawProof.length > 1_000_000) {
+      return res.status(400).json({ error: 'Ukuran bukti pembayaran terlalu besar (maks ~750KB)' });
+    }
+    const payment_proof = rawProof;
+    const payment_status = payment_proof ? 'paid' : 'unpaid';
 
     if (!name) return res.status(400).json({ error: 'Nama pemesan wajib diisi' });
     if (phone && phone.replace(/\D/g, '').length < 8) {
@@ -353,6 +376,21 @@ app.put('/api/orders/:id', requireAdmin, async (req, res) => {
     return res.json({ ok: true, order: updatedOrder });
   } catch (err) {
     return res.status(err.status || 500).json({ error: err.message || 'Gagal memperbarui pesanan' });
+  }
+});
+
+app.patch('/api/orders/:id/payment', requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: 'ID pesanan tidak valid' });
+  }
+  try {
+    const status = req.body?.payment_status === 'paid' ? 'paid' : 'unpaid';
+    const order = await updateOrderPaymentStatus(id, status);
+    await broadcastState();
+    return res.json({ ok: true, order });
+  } catch (err) {
+    return res.status(err.status || 500).json({ error: err.message || 'Gagal memperbarui status pembayaran' });
   }
 });
 

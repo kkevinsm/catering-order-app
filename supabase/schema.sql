@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS public.orders (
   custom_items JSONB NOT NULL DEFAULT '[]'::jsonb,
   custom_note TEXT NOT NULL DEFAULT '',
   payment_method TEXT NOT NULL DEFAULT 'cash',
+  payment_status TEXT NOT NULL DEFAULT 'unpaid',
+  payment_proof TEXT NOT NULL DEFAULT '',
   order_date TEXT NOT NULL DEFAULT '',
   order_date_label TEXT NOT NULL DEFAULT '',
   quota_used INTEGER NOT NULL DEFAULT 0,
@@ -41,6 +43,8 @@ CREATE TABLE IF NOT EXISTS public.orders (
 ALTER TABLE public.config ADD COLUMN IF NOT EXISTS day_configs JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS order_date TEXT NOT NULL DEFAULT '';
 ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS order_date_label TEXT NOT NULL DEFAULT '';
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS payment_status TEXT NOT NULL DEFAULT 'unpaid';
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS payment_proof TEXT NOT NULL DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS idx_orders_id_desc ON public.orders (id DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_order_date ON public.orders (order_date);
@@ -54,6 +58,7 @@ ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
 -- Atomic Order Creation (mencegah race condition kuota pada serverless/concurrent)
 -- ============================================================================
 DROP FUNCTION IF EXISTS public.create_order_atomic(TEXT, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, TEXT, TEXT, INTEGER, INTEGER);
+DROP FUNCTION IF EXISTS public.create_order_atomic(TEXT, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, TEXT, TEXT, INTEGER, INTEGER, TEXT, TEXT);
 CREATE OR REPLACE FUNCTION public.create_order_atomic(
   p_name TEXT,
   p_floor TEXT,
@@ -67,7 +72,9 @@ CREATE OR REPLACE FUNCTION public.create_order_atomic(
   p_quota_used INTEGER,
   p_total_price INTEGER,
   p_order_date TEXT DEFAULT '',
-  p_order_date_label TEXT DEFAULT ''
+  p_order_date_label TEXT DEFAULT '',
+  p_payment_status TEXT DEFAULT 'unpaid',
+  p_payment_proof TEXT DEFAULT ''
 )
 RETURNS public.orders
 LANGUAGE plpgsql
@@ -126,8 +133,8 @@ BEGIN
   INSERT INTO public.orders (
     timestamp, name, floor, phone,
     main_menus, alacarte_menus, side_menus, custom_items,
-    custom_note, payment_method, order_date, order_date_label,
-    quota_used, total_price
+    custom_note, payment_method, payment_status, payment_proof,
+    order_date, order_date_label, quota_used, total_price
   ) VALUES (
     now(), p_name, p_floor, p_phone,
     COALESCE(p_main_menus, '[]'::jsonb),
@@ -136,6 +143,8 @@ BEGIN
     COALESCE(p_custom_items, '[]'::jsonb),
     COALESCE(p_custom_note, ''),
     COALESCE(p_payment_method, 'cash'),
+    CASE WHEN COALESCE(p_payment_status, '') = 'paid' THEN 'paid' ELSE 'unpaid' END,
+    COALESCE(p_payment_proof, ''),
     COALESCE(p_order_date, ''),
     COALESCE(p_order_date_label, ''),
     p_quota_used,
@@ -232,8 +241,8 @@ END;
 $$;
 
 -- Batasi eksekusi RPC atomik hanya untuk service_role (backend Express)
-REVOKE ALL ON FUNCTION public.create_order_atomic(TEXT, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, TEXT, TEXT, INTEGER, INTEGER, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.create_order_atomic(TEXT, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, TEXT, TEXT, INTEGER, INTEGER, TEXT, TEXT) TO service_role;
+REVOKE ALL ON FUNCTION public.create_order_atomic(TEXT, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, TEXT, TEXT, INTEGER, INTEGER, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_order_atomic(TEXT, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, TEXT, TEXT, INTEGER, INTEGER, TEXT, TEXT, TEXT, TEXT) TO service_role;
 
 REVOKE ALL ON FUNCTION public.update_order_atomic(BIGINT, TEXT, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, TEXT, TEXT, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.update_order_atomic(BIGINT, TEXT, TEXT, TEXT, JSONB, JSONB, JSONB, JSONB, TEXT, TEXT, INTEGER, INTEGER) TO service_role;

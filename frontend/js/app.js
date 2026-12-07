@@ -32,13 +32,17 @@ function app() {
     phone: '',
     cartByDate: {},
     custom_note: '',
-    payment_method: 'cash',
+    payment_method: 'qris',
+    payment_proof: '',
   });
 
   return {
     view: 'order',
     activeTab: 'all',
     checkoutOpen: false,
+    dynamicQrDataUrl: '',
+    proofModalOrder: null,
+    togglingPaymentId: null,
     loading: true,
     selectedDate: '',
     config: {
@@ -494,6 +498,7 @@ function app() {
         delete this.form.cartByDate[date];
       }
       if (!this.hasAnyMainOrAlacarte) this.checkoutOpen = false;
+      else if (this.checkoutOpen) this.refreshDynamicQr();
     },
     clampCustomQtys(date = this.selectedDate) {
       const c = this.form.cartByDate[date];
@@ -578,6 +583,7 @@ function app() {
       } else {
         this.incCustom(co, date);
       }
+      if (this.checkoutOpen) this.refreshDynamicQr();
     },
     incCustom(co, date = this.selectedDate) {
       const d = (this.config.days || []).find((x) => x.date === date) || this.activeDayMenus;
@@ -588,11 +594,13 @@ function app() {
       }
       const cur = c.custom_qtys[co] || 0;
       if (cur < mainQty) c.custom_qtys[co] = cur + 1;
+      if (this.checkoutOpen) this.refreshDynamicQr();
     },
     decCustom(co, date = this.selectedDate) {
       const c = this.dayCart(date);
       const cur = c.custom_qtys[co] || 0;
       if (cur > 0) c.custom_qtys[co] = cur - 1;
+      if (this.checkoutOpen) this.refreshDynamicQr();
     },
 
     dayPreviewText(d) {
@@ -844,6 +852,7 @@ function app() {
         days,
         custom_note: this.form.custom_note.trim(),
         payment_method: this.form.payment_method,
+        payment_proof: this.form.payment_method === 'qris' ? (this.form.payment_proof || '') : '',
       };
 
       this.submitting = true;
@@ -852,6 +861,7 @@ function app() {
         const count = Array.isArray(res.orders) ? res.orders.length : 1;
         this.notify(count > 1 ? `Terima kasih, ${res.order.name}! (${count} hari dipesan)` : `Terima kasih, ${res.order.name}!`);
         this.form = freshForm();
+        this.dynamicQrDataUrl = '';
         this.checkoutOpen = false;
         this.activeTab = 'all';
       } catch (e) {
@@ -859,6 +869,137 @@ function app() {
       } finally {
         this.submitting = false;
         this.loadConfig();
+      }
+    },
+
+    crc16Ccitt(str) {
+      let crc = 0xffff;
+      for (let i = 0; i < str.length; i++) {
+        crc ^= str.charCodeAt(i) << 8;
+        for (let j = 0; j < 8; j++) {
+          if (crc & 0x8000) crc = ((crc << 1) ^ 0x1021) & 0xffff;
+          else crc = (crc << 1) & 0xffff;
+        }
+      }
+      return crc.toString(16).toUpperCase().padStart(4, '0');
+    },
+    parseEmvTlv(s) {
+      const tags = [];
+      let i = 0;
+      while (i + 4 <= s.length) {
+        const tag = s.slice(i, i + 2);
+        const len = parseInt(s.slice(i + 2, i + 4), 10);
+        if (Number.isNaN(len) || i + 4 + len > s.length) break;
+        const value = s.slice(i + 4, i + 4 + len);
+        tags.push({ tag, value });
+        i += 4 + len;
+      }
+      return tags;
+    },
+    buildDynamicQris(staticQris, amount) {
+      const raw = String(staticQris || '').trim();
+      if (!raw || !raw.startsWith('000201')) return '';
+      const tags = this.parseEmvTlv(raw).filter((t) => t.tag !== '63' && t.tag !== '54');
+      if (!tags.length) return '';
+      const amt = Math.max(0, Math.round(Number(amount) || 0));
+      const out = [];
+      let inserted54 = false;
+      for (const t of tags) {
+        if (t.tag === '01') {
+          out.push({ tag: '01', value: amt > 0 ? '12' : t.value });
+        } else {
+          if (t.tag === '58' && amt > 0 && !inserted54) {
+            out.push({ tag: '54', value: String(amt) });
+            inserted54 = true;
+          }
+          out.push(t);
+        }
+      }
+      if (amt > 0 && !inserted54) out.push({ tag: '54', value: String(amt) });
+      const body = out.map((t) => t.tag + String(t.value.length).padStart(2, '0') + t.value).join('') + '6304';
+      return body + this.crc16Ccitt(body);
+    },
+    async openCheckout() {
+      this.checkoutOpen = true;
+      await this.refreshDynamicQr();
+    },
+    async refreshDynamicQr() {
+      const staticQris = (this.config && this.config.qr_url) || '';
+      const dynamicStr = this.buildDynamicQris(staticQris, this.estimatedTotal);
+      if (!dynamicStr || typeof window.QRCode === 'undefined') {
+        this.dynamicQrDataUrl = '';
+        return;
+      }
+      try {
+        this.dynamicQrDataUrl = await window.QRCode.toDataURL(dynamicStr, {
+          width: 320,
+          margin: 2,
+          color: { dark: '#0f172a', light: '#ffffff' },
+        });
+      } catch {
+        this.dynamicQrDataUrl = '';
+      }
+    },
+    downloadDynamicQr() {
+      if (!this.dynamicQrDataUrl) return;
+      const a = Object.assign(document.createElement('a'), {
+        href: this.dynamicQrDataUrl,
+        download: `qris-masakan-tante-${this.estimatedTotal || 0}.png`,
+      });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    },
+    onProofFileChange(ev) {
+      const file = ev.target && ev.target.files && ev.target.files[0];
+      if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        ev.target.value = '';
+        return this.notify('Pilih file gambar (JPG/PNG)', 'error');
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 900;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const ratio = Math.min(maxDim / width, maxDim / height);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          this.form.payment_proof = canvas.toDataURL('image/jpeg', 0.78);
+        };
+        img.onerror = () => this.notify('Gagal membaca gambar bukti bayar', 'error');
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    },
+    clearPaymentProof() {
+      this.form.payment_proof = '';
+      const inp = document.getElementById('proof-upload');
+      if (inp) inp.value = '';
+    },
+    async toggleOrderPayment(o) {
+      if (!o || this.togglingPaymentId === o.id) return;
+      const next = o.payment_status === 'paid' ? 'unpaid' : 'paid';
+      this.togglingPaymentId = o.id;
+      try {
+        const res = await this.api(`/api/orders/${o.id}/payment`, {
+          method: 'PATCH',
+          body: JSON.stringify({ payment_status: next }),
+        });
+        o.payment_status = res.order.payment_status;
+        this.notify(next === 'paid' ? `#${String(o.id).padStart(3, '0')} ditandai PAID` : `#${String(o.id).padStart(3, '0')} ditandai UNPAID`);
+      } catch (e) {
+        this.notify(e.message, 'error');
+      } finally {
+        this.togglingPaymentId = null;
       }
     },
 
