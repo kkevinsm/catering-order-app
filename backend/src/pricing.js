@@ -57,6 +57,21 @@ export function extractPrice(raw) {
     }
   }
 
+  const dashIdx = str.indexOf(' - ');
+  if (dashIdx > 0) {
+    const head = str.slice(0, dashIdx).trim();
+    const tail = str.slice(dashIdx + 3).trim();
+    const headPm = head.match(/\(([^()]+)\)\s*$/);
+    if (headPm) {
+      const res = parseToken(headPm[1]);
+      if (res) {
+        const cleanHead = head.slice(0, headPm.index).trim();
+        const body = cleanHead ? `${cleanHead} - ${tail}` : tail;
+        return { body, ...res };
+      }
+    }
+  }
+
   return { body: str, priceNum: 0, priceLabel: '', signedLabel: '', compactTag: '' };
 }
 
