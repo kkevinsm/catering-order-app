@@ -453,9 +453,16 @@ app.post('/api/config', requireAdmin, async (req, res) => {
 
     let nextDayConfigs = cfg.day_configs || {};
     if (body.day_configs && typeof body.day_configs === 'object' && !Array.isArray(body.day_configs)) {
+      const todayIso = jakartaTodayIso();
       const cleaned = {};
+      for (const [dateKey, existingVal] of Object.entries(cfg.day_configs || {})) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dateKey) && dateKey <= todayIso) {
+          cleaned[dateKey] = existingVal;
+        }
+      }
       for (const [dateKey, val] of Object.entries(body.day_configs)) {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !val || typeof val !== 'object') continue;
+        if (dateKey <= todayIso) continue;
         const dMain = Array.isArray(val.main_menus) ? sanitizeStringArray(val.main_menus) : nextMain;
         if (!dMain.length) {
           return res.status(400).json({ error: `Minimal 1 menu paket harus tersedia untuk ${dateKey}` });

@@ -110,11 +110,29 @@ function app() {
     get activeDayMenus() {
       return this.activeDay || this.config;
     },
+    isDayLocked(d) {
+      return !d || d.isWeekend || d.is_expired || d.cutoff_reason === 'today' || d.cutoff_reason === 'past';
+    },
     get adminActiveDay() {
       const days = this.config.days || [];
       if (!days.length) return null;
-      const found = days.find((d) => d.date === this.adminSelectedDate && !d.isWeekend);
-      return found || days.find((d) => !d.isWeekend) || days[0];
+      const found = days.find((d) => d.date === this.adminSelectedDate && !this.isDayLocked(d));
+      return found || days.find((d) => !this.isDayLocked(d)) || days.find((d) => !d.isWeekend) || days[0];
+    },
+    get adminDayQuotaPct() {
+      const d = this.adminActiveDay;
+      if (!d) return 0;
+      const quota = Math.max(0, Number(this.admin.global_quota ?? d.global_quota) || 0);
+      const used = Math.max(0, Number(d.used) || 0);
+      if (quota <= 0) return used > 0 ? 100 : 0;
+      return Math.min(100, Math.round((used / quota) * 100));
+    },
+    get adminDayRemaining() {
+      const d = this.adminActiveDay;
+      if (!d) return 0;
+      const quota = Math.max(0, Number(this.admin.global_quota ?? d.global_quota) || 0);
+      const used = Math.max(0, Number(d.used) || 0);
+      return Math.max(0, quota - used);
     },
     get filteredOrders() {
       if (!this.adminOrderDateFilter) return this.orders || [];
@@ -810,13 +828,14 @@ function app() {
       this.config = c;
 
       const weekdays = c.days.filter((d) => !d.isWeekend);
+      const editableWeekdays = weekdays.filter((d) => !this.isDayLocked(d));
       if (weekdays.length) {
         if (!this.selectedDate || !weekdays.some((d) => d.date === this.selectedDate)) {
-          const firstOpen = weekdays.find((d) => d.is_open && d.remaining > 0) || weekdays[0];
+          const firstOpen = weekdays.find((d) => d.is_open && d.remaining > 0) || editableWeekdays[0] || weekdays[0];
           this.selectedDate = firstOpen.date;
         }
-        if (!this.adminSelectedDate || !weekdays.some((d) => d.date === this.adminSelectedDate)) {
-          this.adminSelectedDate = weekdays[0].date;
+        if (!this.adminSelectedDate || !editableWeekdays.some((d) => d.date === this.adminSelectedDate)) {
+          this.adminSelectedDate = (editableWeekdays[0] || weekdays[0]).date;
         }
       }
 
@@ -1198,7 +1217,7 @@ function app() {
       };
     },
     selectAdminDate(d) {
-      if (!d || d.isWeekend) return;
+      if (this.isDayLocked(d)) return;
       this.syncCurrentAdminToDraft();
       this.adminSelectedDate = d.date;
       this.loadAdminDayForm(d.date);
@@ -1210,11 +1229,11 @@ function app() {
         return this.notify('Minimal 1 menu paket harus diisi sebelum disalin', 'error');
       }
       (this.config.days || []).forEach((d) => {
-        if (!d.isWeekend) {
+        if (!this.isDayLocked(d)) {
           this.adminDrafts[d.date] = JSON.parse(JSON.stringify(src));
         }
       });
-      this.notify('Menu & kuota disalin ke semua hari kerja (Sen–Jum). Klik Simpan Konfigurasi untuk menerapkan.');
+      this.notify('Menu & kuota disalin ke semua hari kerja aktif. Klik Simpan Konfigurasi untuk menerapkan.');
     },
     async setAdminOrderFilter(date) {
       this.adminOrderDateFilter = date || '';
@@ -1308,7 +1327,7 @@ function app() {
     buildDayConfigsPayload() {
       const out = {};
       (this.config.days || []).forEach((d) => {
-        if (d.isWeekend) return;
+        if (this.isDayLocked(d)) return;
         const src = this.adminDrafts[d.date] || d;
         out[d.date] = {
           is_open: Boolean(src.is_open),

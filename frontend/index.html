@@ -458,20 +458,20 @@
         </div>
         <div class="grid grid-cols-7 gap-1.5">
           <template x-for="d in (config.days || [])" :key="'acal-' + d.date">
-            <button type="button" @click="selectAdminDate(d)" :disabled="d.isWeekend"
+            <button type="button" @click="selectAdminDate(d)" :disabled="isDayLocked(d)"
               class="flex flex-col items-center justify-center py-2 px-1 rounded-2xl border text-center transition-all"
-              :class="d.isWeekend
+              :class="isDayLocked(d)
                 ? 'bg-slate-100/80 border-slate-200/60 text-slate-400 opacity-50 cursor-not-allowed'
                 : (adminSelectedDate === d.date
                     ? 'btn-primary border-transparent shadow-sm'
                     : 'bg-white border-slate-200/80 text-on-surface hover:bg-amber-50/40')">
               <span class="text-[10px] font-bold uppercase"
-                :class="adminSelectedDate === d.date && !d.isWeekend ? 'text-white/90' : 'text-on-surface-variant'"
+                :class="adminSelectedDate === d.date && !isDayLocked(d) ? 'text-white/90' : 'text-on-surface-variant'"
                 x-text="d.dayShort"></span>
               <span class="font-head font-bold text-sm leading-tight mt-0.5" x-text="d.dayNum"></span>
               <span class="text-[9px] font-semibold mt-0.5 leading-none"
-                :class="d.isWeekend ? 'text-slate-400' : (adminSelectedDate === d.date ? 'text-white/90' : (!d.is_open ? 'text-red-600' : 'text-primary'))"
-                x-text="d.isWeekend ? 'Libur' : (!d.is_open ? 'Tutup' : (d.remaining + '/' + d.global_quota))"></span>
+                :class="isDayLocked(d) ? 'text-slate-400' : (adminSelectedDate === d.date ? 'text-white/90' : (!d.is_open ? 'text-red-600' : 'text-primary'))"
+                x-text="d.isWeekend ? 'Libur' : ((d.is_expired || d.cutoff_reason === 'today' || d.cutoff_reason === 'past') ? 'Hangus' : (!d.is_open ? 'Tutup' : (d.remaining + '/' + d.global_quota)))"></span>
             </button>
           </template>
         </div>
@@ -509,13 +509,14 @@
             <div class="flex items-center justify-between gap-3">
               <div>
                 <div class="flex items-center gap-2">
-                  <p class="font-semibold">Total Slot Lauk / Paket Hari Ini</p>
+                  <p class="font-semibold"
+                    x-text="'Slot Kuota — ' + (adminActiveDay ? adminActiveDay.dayName + ', ' + adminActiveDay.dayNum + ' ' + adminActiveDay.monthShort : 'Hari Ini')"></p>
                   <span x-show="quotaSyncStatus === 'saving'"
                     class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">Menyimpan…</span>
                   <span x-show="quotaSyncStatus === 'saved'" x-transition.opacity
                     class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50/80 text-primary">Tersimpan ✔</span>
                 </div>
-                <p class="text-xs text-on-surface-variant">Kuota global bersama • Otomatis tersimpan saat diubah</p>
+                <p class="text-xs text-on-surface-variant">Kuota khusus hari ini • Otomatis tersimpan saat diubah</p>
               </div>
               <div class="flex items-center gap-1 bg-surface-container-low rounded-2xl p-1">
                 <button type="button" @click="adjustQuota(-1)"
@@ -532,15 +533,13 @@
             <div>
               <div class="h-2.5 rounded-full bg-surface-container overflow-hidden">
                 <div class="h-full rounded-full transition-all duration-500"
-                  :class="quotaPct >= 90 ? 'bg-red-500' : 'bg-primary-container'" :style="`width:${quotaPct}%`"></div>
+                  :class="adminDayQuotaPct >= 90 ? 'bg-red-500' : 'bg-primary-container'" :style="`width:${adminDayQuotaPct}%`"></div>
               </div>
               <div class="flex justify-between text-xs mt-2 font-semibold">
                 <span>
-                  <span x-text="summary.total"></span> / <span x-text="summary.quota"></span> terisi
-                  <span x-show="summary.lauk_alacarte > 0" class="text-[11px] font-normal text-on-surface-variant"
-                    x-text="'(' + (summary.package_total || 0) + ' paket + ' + summary.lauk_alacarte + ' lauk)'"></span>
+                  <span x-text="adminActiveDay ? (adminActiveDay.used || 0) : 0"></span> / <span x-text="admin.global_quota || 0"></span> terisi
                 </span>
-                <span class="text-on-surface-variant">Sisa <span x-text="summary.remaining"></span> porsi</span>
+                <span class="text-on-surface-variant">Sisa <span x-text="adminDayRemaining"></span> porsi</span>
               </div>
             </div>
           </div>

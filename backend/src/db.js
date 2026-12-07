@@ -336,13 +336,15 @@ export async function getPublicConfig() {
   const days = getUpcoming7Days(mondayIso).map((d) => {
     const resolved = resolveDayConfig(cfg, d.date, { requireExplicit: isNextWeek });
     const used = usedByDate[d.date] || 0;
-    const remaining = d.isWeekend ? 0 : Math.max(0, resolved.global_quota - used);
     const cutoff = getOrderCutoffStatus(d.date, nowWib);
-    const isDayOpen = !d.isWeekend && cfg.is_open && resolved.is_open && resolved.has_menu;
+    const isExpired = !cutoff.canOrder && (cutoff.reason === 'today' || cutoff.reason === 'past');
+    const remaining = d.isWeekend || isExpired ? 0 : Math.max(0, resolved.global_quota - used);
+    const isDayOpen = !d.isWeekend && !isExpired && cfg.is_open && resolved.is_open && resolved.has_menu;
     const canOrder = isDayOpen && cutoff.canOrder && remaining > 0;
 
     let statusLabel = '';
     if (d.isWeekend) statusLabel = 'Libur';
+    else if (isExpired) statusLabel = 'Hangus';
     else if (!resolved.has_menu) statusLabel = 'Menu Belum Tersedia';
     else if (!cutoff.canOrder) statusLabel = cutoff.statusLabel;
     else if (!isDayOpen) statusLabel = 'Tutup';
@@ -351,6 +353,7 @@ export async function getPublicConfig() {
     return {
       ...d,
       is_open: isDayOpen,
+      is_expired: isExpired,
       can_order: canOrder,
       has_menu: resolved.has_menu,
       cutoff_reason: cutoff.reason,
